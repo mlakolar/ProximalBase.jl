@@ -16,7 +16,7 @@ proximal operators and specialized iterate storage. The choice of
 optimization algorithm, step sizes and stopping rules belongs to a solver
 such as [ProximalSolvers.jl](https://github.com/mlakolar/ProximalSolvers.jl).
 
-Read the [manual](https://mlakolar.github.io/ProximalBase.jl/dev/),
+Read the [manual](https://mlakolar.github.io/ProximalBase.jl/stable/),
 start with [Getting started](docs/src/getting_started.md), or browse the
 [function library](docs/src/function_library.md).
 

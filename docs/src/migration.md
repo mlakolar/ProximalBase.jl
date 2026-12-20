@@ -6,7 +6,14 @@ This manual describes the minimal core after merged PR #850, based on
 `2b373c54`. The full post-#848 implementation and its documentation are
 preserved at [`eff21b6d7d33c622313122f46c6ee71693c101ee`](https://github.com/mlakolar/ProximalBase.jl/tree/eff21b6d7d33c622313122f46c6ee71693c101ee)
 and `legacy/full`. Those archives are historical references, not a second live
-API. This development reduction is not a release announcement.
+API. ProximalBase 0.6.0 is the first registered release with this scope; the
+[release notes](https://github.com/mlakolar/ProximalBase.jl/blob/release/0.6/NEWS.md) list the changes since 0.5.4, including every removed
+name.
+
+Statements on this page about what changed, or about behavior "before 0.6",
+compare with the registered 0.5.4 release. Comparisons with the archive are
+labeled as such: the restored-function table and the passages that name the
+archive describe differences from the post-#848 implementation, not from 0.5.4.
 
 ## Retained and removed scope
 
@@ -48,6 +55,13 @@ dense matrices and `SymmetricSparseIterate`.
 
 See the [function library](function_library.md) for the current inventory.
 
+Relative to 0.5.4, the release notes list the [removed names](https://github.com/mlakolar/ProximalBase.jl/blob/release/0.6/NEWS.md#removed-exported-names).
+Besides the exported names, 0.6 also removes the testing module `ProximalBase.Testing`
+(`test_prox`, `test_gradient`, `test_kkt` and the other checks) with the `Test`
+extension that provided them, the types `ProximalBase.AbstractGroupNorm` and
+`ProximalBase.AbstractGroupPenalty`, and the GPU extension. These qualified names
+were documented in 0.5.4 but neither exported nor declared `public`.
+
 Keep two function objects for `f(x)+g(x)`; no generic function-object sum is
 retained. Compute mathematical gradient mappings in caller code. Coordinate
 curvatures and residual/working-set policies are algorithm responsibilities.
@@ -74,10 +88,11 @@ at zero step, and negative or NaN steps fail before writing. See the
 ### Logistic regression
 
 `LogisticLoss(y, X; weights, offset)` is available as a standalone smooth loss.
-It requires finite responses in `[0, 1]`, including on zero-weight rows. The
-archived logistic constructor did not validate the response domain. The current
+It requires finite floating-point responses in `[0, 1]`, including on zero-weight
+rows; 0.5.4 also accepted integer and out-of-range responses. The current
 constructor uses homogeneous strided `Float32` or `Float64` vectors and
-accepts a strided or CSC design. See [logistic regression](smooth.md#Logistic-regression-loss).
+accepts a strided or CSC design. The loss-specific `lipschitz` bound of 0.5.4 is
+removed (`lipschitz` throws `ArgumentError`), and `restrict` has no method. See [logistic regression](smooth.md#Logistic-regression-loss).
 
 ### Poisson regression
 
@@ -86,17 +101,23 @@ data. It takes the sum over observations of `exp(ηᵢ) - yᵢηᵢ` at `η = X*
 finite nonnegative responses, and has no weight or offset argument. A caller who
 forms `η = X*β + offset` evaluates the offset model through the predictor oracles.
 It does not restore the archived scalar `ProximalBase.Poisson()` loss or the
-archived `GLMLoss` wrapper, and it has no second-order interface. See
+archived `GLMLoss` wrapper, and it has no second-order interface. In 0.5.4,
+`PoissonLoss` also accepted `weights` and `offset` keywords and `Float32` data, and
+had `restrict` and a loss-specific `lipschitz` method; in 0.6 `restrict` has no
+method and `lipschitz` throws `ArgumentError`. See
 [Poisson regression](smooth.md#Poisson-regression-loss).
 
 ### Removed scalar-loss interface (0.6, breaking)
 
-ProximalBase 0.6 removes the qualified-public `ProximalBase.ScalarLoss` and
-`ProximalBase.Squared` types and their scalar derivative interface
-(`ProximalBase.deriv`, `ProximalBase.deriv2`, `ProximalBase.curvature`,
-`ProximalBase.value_and_deriv`)
-([#916](https://github.com/mlakolar/ProximalBase.jl/issues/916)). No retained loss in
-ProximalBase used them, and the names were not exported. A qualified reference such as
+ProximalBase 0.6 removes the scalar-loss types `ProximalBase.ScalarLoss`,
+`ProximalBase.Squared`, `ProximalBase.Logistic`, `ProximalBase.Poisson`,
+`ProximalBase.Huber`, `ProximalBase.SquaredHinge`, `ProximalBase.SmoothCheck`,
+`ProximalBase.ConvolutionCheck` and `ProximalBase.Smoothed` and their scalar
+derivative interface (`ProximalBase.deriv`, `ProximalBase.deriv2`,
+`ProximalBase.curvature`, `ProximalBase.value_and_deriv`)
+([#916](https://github.com/mlakolar/ProximalBase.jl/issues/916)). In 0.5.4 these
+names were documented for qualified use but neither exported nor declared
+`public`. No loss retained in 0.6 uses them. A qualified reference such as
 `ProximalBase.deriv`, a subtype declaration `<: ProximalBase.ScalarLoss`, and a
 qualified method definition such as `ProximalBase.deriv(ℓ::MyLoss, η, y) = …` raise
 `UndefVarError`. What `import` or `using` of these names reports, and what a later
@@ -113,11 +134,13 @@ or keep its own scalar-loss types and functions.
 
 `SqrNormL2`, `NormL1`, and `NormL1Nonneg` use the ordinary conversions
 described in the [numerical contract](@ref numerics) when the affected
-mixed-type calls narrow a center or level. For example,
-`gradient(SqrNormL2(2.0^160), Float32[2f0^-80])` gives `Float32[Inf]`
-because the level rounds to `Inf32`. The previous development path produced
-a finite result by multiplying in the wider type. Use homogeneous
-`Float64` inputs if a center or level needs its range.
+mixed-type calls narrow a center or level. Relative to 0.5.4 this changes
+`NormL1Nonneg`: `NormL1Nonneg(2.0^160)(Float32[2f0^-80])` was the finite
+`1.2089258f24` and is `Inf32`, because the level rounds to `Inf32`. The
+corresponding `NormL1` value and the `SqrNormL2` gradient
+(`gradient(SqrNormL2(2.0^160), Float32[2f0^-80])` is `Float32[Inf]`) are the
+same in both versions; the archive computed them in the wider type. Use
+homogeneous `Float64` inputs if a center or level needs its range.
 See [#1010](https://github.com/mlakolar/ProximalBase.jl/issues/1010).
 
 ### Scaled built-in indicators are the indicators (0.6, breaking)
@@ -160,12 +183,12 @@ updated. A call on the result is a call on the indicator:
 
 ### The four-argument `kkt_violation` reads the point (0.6, breaking)
 
-Before 0.6, for `NormL1`, `ElasticNet`, `ZeroFunction`, `LinearFunction` and `SqrNormL2`,
+Before 0.6, for `NormL1`, `NormL1Nonneg`, `ElasticNet`, `ZeroFunction`, `LinearFunction` and `SqrNormL2`,
 `kkt_violation(g,v,x,k)` returned the screen of coordinate `k` assumed zero, also when
 `x[k]` was nonzero. In 0.6 it evaluates the actual coordinate or group:
 at a zero coordinate it is the signed screen as before, and at a nonzero coordinate it is
 a nonnegative stationarity mismatch. The three-argument form
-`kkt_violation(g,v,i)` is unchanged. With `g = NormL1(0.5)`, `x = [0, 0, 2, -1]` and
+`kkt_violation(g,v,i)` is unchanged, with the exceptions listed below. With `g = NormL1(0.5)`, `x = [0, 0, 2, -1]` and
 `v = [0.8, 0.2, 0, 0.5]` (values to rounding):
 
 | `i` | `xᵢ` | `kkt_violation(g,v,i)` | `kkt_violation(g,v,x,i)` before 0.6 | `kkt_violation(g,v,x,i)` in 0.6 |
@@ -181,8 +204,9 @@ mismatch and not an instruction to set the coordinate to zero.
 
 `GroupNormL2` follows the same rule for a group. With `g = GroupNormL2(1.0, [[1, 2], [3, 4]], [1.0, 1.0])`,
 `x = [3, 4, 0, 0]` and `v = [-0.6, -0.8, 0.3, 0.4]`, the vector `v` is stationary on the first group.
-Before 0.6 the call at entry 1 returned a surrogate that is not a score of the group
-(the entry of `v`, or the group screen, or an `ArgumentError`, according to the version); in 0.6 it returns
+In 0.5.4 the call at entry 1 returned a surrogate that is not a score of the group:
+`abs(v[1]) = 0.6` on an array point and the group screen (here `0`) on an `AtomIterate`;
+the three-argument form was a `MethodError`. In 0.6 it returns
 the block mismatch ``\lVert v_G+c\,x_G/\lVert x_G\rVert_2\rVert_2``, which is zero up to rounding
 (of the order of `1e-16` in `Float64`), and the zero group scores ``\lVert v_G\rVert_2-c=-0.5``:
 
@@ -194,21 +218,29 @@ the block mismatch ``\lVert v_G+c\,x_G/\lVert x_G\rVert_2\rVert_2``, which is ze
 The full-point value is the maximum of `0` and of the positive block scores, here about `0`; it is a
 maximum of block 2-norms, not an ``\ell_\infty`` distance. `NormL2` and `NormLinf` have the full-point form and no other.
 
-What did not change, for the unscaled functions and for a single wrapper with a finite positive factor (nested wrappers
-with a product of factors that is not a normal number, and infinite factors, have the changes listed below):
+What did not change is the screening convention, for the unscaled functions and for a single wrapper with a finite
+positive factor (nested wrappers with a product of factors that is not a normal number, and infinite factors, have the
+changes listed below). The values below agree with 0.5.4 up to rounding for ordinary inputs: finite, of one floating
+type, and with no intermediate result outside the floating-point range. Near the range limits the new arithmetic can
+differ: `kkt_violation(GroupNormL2(m, [1:4], [2.0]), fill(m, 4), zeros(4), 1)` with `m = floatmax(Float64)` was `NaN`
+and is `0.0`.
 
-* Three-argument calls `kkt_violation(g,v,i)`, except the screen of a nested wrapper around `LinearFunction` and a
-  centered `SqrNormL2` (corrected below) and of `NormL2` and `NormLinf` (an `ArgumentError` below).
+* Three-argument calls `kkt_violation(g,v,i)` for ordinary inputs, except the screen of a nested wrapper around `LinearFunction` and a centered `SqrNormL2` (corrected below), of
+  `NormL2` and `NormLinf` (an `ArgumentError` below) and of an `ElasticNet` with an infinite `λ2`
+  (`kkt_violation(ElasticNet(1.0, Inf), [2.0], 1)` was `1.0` and is `-Inf`, also in the four-argument form at a
+  zero coordinate). A mixed-type call is computed in the working type of the call:
+  `kkt_violation(NormL1(0.1), Float32[1], 1)` was the `Float64` `0.9` and is `0.9f0`.
 * Four-argument calls at zero coordinates, when `x`, `v` and the function's parameters
-  (levels, weights, centers and coefficients) are `Float32` or `Float64` arrays and values of one type, `v` is finite and
-  the function is not a `SqrNormL2` with an infinite level: they return the same values as
+  (levels, weights, centers and coefficients) are `Float32` or `Float64` arrays and values of one type, `v`, the
+  levels and the weights are finite, no intermediate result leaves the floating-point range, and
+  the function is neither a `SqrNormL2` with an infinite level nor an `ElasticNet` with an infinite `λ2`: they
+  return the same values, up to rounding, as
   before. A working-set solver that ranks the inactive coordinates of a `SparseIterate` with
-  the four-argument form in that case is unaffected in the values it receives, although each call of the four-argument
+  the four-argument form in that case receives the same values up to rounding, although each call of the four-argument
   form does more work than a call of the screen (see [scoring a coordinate](@ref kkt-screens)). Outside that case the arithmetic is in
   the working type of the call, which can differ: for `f = SqrNormL2(0.1, Float32[1])`,
   `v = Float32[1]` and `x = Float32[0]` the value was the `Float64` `0.9` before 0.6 and is the
-  `Float32` `0.9f0` in 0.6. The same applies to `GroupNormL2` at a zero group, whose result type
-  was that of `v` alone.
+  `Float32` `0.9f0` in 0.6.
 * The group screen of `GroupNormL2` at a zero group (on an array point, for an entry
   of a zero group), and its value `abs(v[i])` for an entry in no group, for `x`, `v` and the
   parameters of one floating type and a finite `v`. One value of a zero group differs from the screen
@@ -229,8 +261,9 @@ What changed besides the values of the table:
   (with the element type of a parameter array for `LinearFunction` and a centered `SqrNormL2`). A single `Scaled`
   wrapper also promotes with the type of the reciprocal factor, and a smooth chain includes the type of its factors:
   `kkt_violation(2 * NormL1(0.5f0), Float32[1], Float32[1], 1)` is a `Float64`. A `Float32` gradient with a `Float64`
-  iterate, such as the default `BlockIterate(p, f)`, gives a `Float64` score for `GroupNormL2`, where earlier versions
-  gave the type of `v`. The branches of the scaled forms are in the [numerical contract](numerics.md).
+  iterate, such as the default `BlockIterate(p, f)`, gives a `Float64` score for `GroupNormL2`. The full-point
+  forms of `LeastSquaresLoss` and `QuadraticFunction` also promote with the element type of the model:
+  `kkt_violation(QuadraticFunction(reshape([1.0], 1, 1)), Float32[1], Float32[2])` is a `Float64`. The branches of the scaled forms are in the [numerical contract](numerics.md).
 * `NormL2` has the full-point form `kkt_violation(f,v,x)`. Its three-argument and four-argument
   forms, which were a `MethodError`, throw an `ArgumentError` that names the full-point form.
 * `NormLinf` has the full-point form `kkt_violation(f,v,x)`: the Euclidean distance from `-v` to the
@@ -248,7 +281,8 @@ What changed besides the values of the table:
   coefficient buffer on its first use with a loss. See
   [smooth stationarity scores](@ref smooth-kkt) for the ownership rules and
   the caller-supplied gradient recipe.
-* Nested `Scaled` wrappers whose product of factors is not a normal number: around
+* Nested `Scaled` wrappers whose product of factors is not a normal number (the "was" values of this item are those
+  of the archive; 0.5.4 already gave `0.25` in both examples): around
   `LinearFunction` and a centered `SqrNormL2` the three-argument screen returned the screen of the function
   at the unscaled `v` and omitted the product; it now applies the product to the gradient entry of the
   function (`Scaled(Scaled(LinearFunction([1.0]), 1e-200), 1e-200)` at `v = [0.25]` was `1.25` and is `0.25`). Around
@@ -266,13 +300,17 @@ What changed besides the values of the table:
 * `GroupNormLinf` has the margin `‖v_G‖₁ - λ0 w` of its dual norm at a zero group and, at a nonzero group, the Euclidean distance from `-v_G`
   to the subdifferential of `λ0 w ‖·‖∞` at `x_G`; its full-point form is the maximum of zero, of `abs(v[i])` for the entries in no group and of the
   distance of every group, where a zero group has its distance to the ℓ₁ ball of radius `λ0 w` and not its margin. The three-argument form throws an
-  `ArgumentError`. Before 0.6 (the legacy implementation) it returned the margin for a group of a `BlockIterate`, also where the group was nonzero, and
-  `abs(v[i])` at an entry of a nonzero group of an array point, neither of which is a score of the nonzero group; the Euclidean screen of
+  `ArgumentError`. In 0.5.4 it returned the margin for a group of an `AtomIterate`, also where the group was nonzero, and
+  `abs(v[i])` at an entry of a nonzero group of an array point, neither of which is a score of the nonzero group
+  (the archive did the same with a `BlockIterate` in place of the `AtomIterate`); the Euclidean screen of
   `GroupNormL2` is not used for it ([#634](https://github.com/mlakolar/ProximalBase.jl/issues/634)). `Scaled` over it has the routes of `GroupNormL2`
   (the [scaling guide](@ref scaled-kkt)).
-* `Scaled` over a function of the package without a score (for example `SqrtLeastSquaresLoss`, in the four-argument and full-point forms) throws a
-  `MethodError` for the call on the `Scaled` function; the `MethodError` named the inner function
-  and a private array type before. For the built-in indicators see the note on scaled built-in
+* `SCAD`, `MCP` and `IndBox` (and so `IndBallLinf`) have no `kkt_violation` method in 0.6; 0.5.4 had their
+  three-argument and four-argument forms. `IndNonnegative` keeps the three-argument screen and loses the
+  four-argument form of 0.5.4. A solver that screens these functions computes the score in its own code.
+* `Scaled` over a function of the package without a score (for example `2 * LogisticLoss(y, X)` in the
+  four-argument form) throws a `MethodError` for the call on the `Scaled` function. 0.5.4 also threw a
+  `MethodError`, but for the inner function and a private array type. For the built-in indicators see the note on scaled built-in
   indicators above ([#1080](https://github.com/mlakolar/ProximalBase.jl/issues/1080)).
 * A function defined outside the package gets its three-argument method's value at a zero
   coordinate and an `ArgumentError` at a nonzero one, on arrays, a `BlockIterate` and a
@@ -287,10 +325,18 @@ What changed besides the values of the table:
 * For arrays and `BlockIterate`, `length(v)` must equal `length(x)`
   (`DimensionMismatch`).
 
-If code relied on the old value at a nonzero coordinate, call the three-argument form
-`kkt_violation(g,v,i)`, which is the screen of the coordinate assumed zero.
+If code relied on the old value at a nonzero coordinate of `NormL1`, `NormL1Nonneg`, `ElasticNet`,
+`ZeroFunction`, `LinearFunction` or `SqrNormL2`, call the three-argument form `kkt_violation(g,v,i)`, which
+is the screen of the coordinate assumed zero (the 0.5.4 value up to rounding for the ordinary inputs described
+above; outside them, for example with an infinite level or near overflow, the values can differ). The group penalties have no three-argument form (it throws
+`ArgumentError`); code that needs their 0.5.4 surrogate computes it directly.
 
 ## Restored functions
+
+This table compares each restored function with the archive, not with 0.5.4.
+0.5.4 also had these functions, `KronQuadratic` with a different interface; the
+differences that matter for an upgrade from 0.5.4 are in the other sections of
+this page and in the [release notes](https://github.com/mlakolar/ProximalBase.jl/blob/release/0.6/NEWS.md).
 
 | Function | Restored from the archive | Differences from the archived version |
 |:--|:--|:--|
@@ -300,19 +346,20 @@ If code relied on the old value at a nonzero coordinate, call the three-argument
 | `IndBox(l, u)` ([#949](https://github.com/mlakolar/ProximalBase.jl/issues/949)) | Scalar and per-entry bounds, value, coordinatewise projection, and restriction | Array bounds are copied, feasibility uses exact interval comparisons, and a `NaN` entry gives value `NaN` |
 | `IndBallLinf(r)` ([#954](https://github.com/mlakolar/ProximalBase.jl/issues/954)) | The required-radius constructor, returning the scalar `IndBox(-r, r)` with its value, projection, restriction and scaling | The restored box uses exact bounds and propagates `NaN` entries. Negative, `NaN` and positive unsigned radii throw `ArgumentError`. Packed symmetric projection takes scalar steps. 0.6: scaling returns the indicator; see above. |
 | `IndBallL2(r)` ([#950](https://github.com/mlakolar/ProximalBase.jl/issues/950)) | Constructor, convex indicator, value and scalar-step Euclidean projection | The domain uses the computed norm without the archived feasibility slack. NaNs propagate in the value, and the fused oracle evaluates the stored point. Packed symmetric iterates are outside the restored interface. |
-| `IndBallL0(s; diagonal = true)` ([#1084](https://github.com/mlakolar/ProximalBase.jl/issues/1084)) | The indicator and projection with both diagonal modes. The budget counts full entries. Vectors and ordinary matrices select individual entries. Dense `Symmetric` and `SymmetricSparseIterate` select pairs at cost two and counted diagonals at cost one | In the initial #1057 draft a raw matrix selected symmetric pairs. Wrap the chosen triangle with `Symmetric(X, :L)` or `Symmetric(X, :U)` to request that projection. Use `diagonal = false` to keep the diagonal free. For an edge limit `k_edges`, use `s = 2*k_edges` as in [ProximalSolvers #449](https://github.com/mlakolar/ProximalSolvers.jl/issues/449). Earlier single-count pair budgets require conversion. With counted diagonals, a single rescaling cannot preserve the feasible set. The step is nonnegative. 0.6: accepts `γ = Inf`; scaling returns the indicator, see above. |
+| `IndBallL0(s; diagonal = true)` ([#1084](https://github.com/mlakolar/ProximalBase.jl/issues/1084)) | The indicator and projection with both diagonal modes. The budget counts full entries. Vectors and ordinary matrices select individual entries. Dense `Symmetric` and `SymmetricSparseIterate` select pairs at cost two and counted diagonals at cost one | In the initial #1057 draft a raw matrix selected symmetric pairs. Wrap the chosen triangle with `Symmetric(X, :L)` or `Symmetric(X, :U)` to request that projection. Use `diagonal = false` to keep the diagonal free. For an edge limit `k_edges` with a free diagonal, use `IndBallL0(2*k_edges; diagonal = false)` as in [ProximalSolvers #449](https://github.com/mlakolar/ProximalSolvers.jl/issues/449). 0.5.4 counted a symmetric pair once (`IndBallL0(1)` accepted one off-diagonal pair, which 0.6 rejects), so its budgets require conversion. With counted diagonals, a single rescaling cannot preserve the feasible set. The step is nonnegative. 0.6: accepts `γ = Inf`; scaling returns the indicator, see above. |
 | `KronQuadratic(A, B, C)` ([#1059](https://github.com/mlakolar/ProximalBase.jl/issues/1059)) | Constructor, `size`, value, `gradient!`, `value_and_gradient!` and the allocating gradients on `p × q` matrices (gradient `A X B + C`) and on a supported `SymmetricSparseIterate` (`p = q`, `C` exactly symmetric when supplied; gradient `(A X B + B X A)/2 + C`), `lipschitz`, owned scratch | `A`, `B` and `C` must share one element type, `Float32` or `Float64`; the archive promoted mixed types. `isconvex` returns `false` (the archive returned `true` without checking semidefiniteness). The vector argument `vec(X)`, symmetric-iterate gradient outputs and the range recovery of values are not restored: values and gradients use ordinary working-precision arithmetic. At a symmetric iterate a supplied `C` must be exactly symmetric; the archive symmetrized `C` in a dense gradient there. New: `ProximalBase.kronquadratic_data(f)`. |
 
 ## Names, coordinates and writes
 
 | Historical code | Retained interface |
 |:--|:--|
-| `AtomIterate`, `atom`, `atomindices` | `BlockIterate`, `blockview`, `blockindices`; no compatibility aliases |
+| `AtomIterate`, `atom` | `BlockIterate`, `blockview`, `blockindices`; no compatibility aliases |
 | Scalar `prox_entry` | `prox_block(f,v,i,γ)` |
-| `prox_coordinate!`, `prox_entry!`, `cdprox!` storage updates | Compute a pure result, then write through public storage; no retained aliases |
+| `prox_coordinate!`, `cdprox!` storage updates | Compute a pure result, then write through public storage; no retained aliases |
 | Function-first mutating calls | Destination-first `prox!(out,f,x,γ)` and `gradient!(out,f,x)` |
-| Iterate `nnz`, `nonzeros`, `findnz` assumptions | `nactive`, `activecoordinates`, `activevalues` (latter absent on `BlockIterate`) |
-| Treat symmetric iterate as `AbstractMatrix` | `coordinates(x)` for variables, read-only `matrixview(x)` for matrix operations |
+| Iterate `nnz`, `nonzeros`, `findnz` assumptions (`nnz` of a `SparseIterate` worked in 0.5.4 and is a `MethodError`) | `nactive`, `activecoordinates`, `activevalues` (latter absent on `BlockIterate`) |
+| Treat symmetric iterate as `AbstractMatrix` (`SymmetricSparseIterate <: AbstractMatrix` in 0.5.4, not in 0.6) | `coordinates(x)` for variables, read-only `matrixview(x)` for matrix operations |
+| `restrict` of `GroupNormL2`, `GroupNormLinf`, `SparseGroupNormL2`, `LogisticLoss` or `PoissonLoss` | No retained method; restrict the data or the groups in caller code |
 | Symmetric-iterate `x[k]` | `coordinates(x)[k]` or `matrixview(x)[k]`, depending on index space |
 | Symmetric-iterate broadcast/fill | Write coordinates, or compute a dense symmetric matrix then `copyto!` |
 | Symmetric array steps | Symmetric-iterate outputs accept scalar steps only; use dense output for entry-step calculations where supported |
@@ -326,29 +373,37 @@ assuming conventional dense-array behavior.
 
 ## Changed numerical results
 
-| Call | Before | Now |
+| Call | 0.5.4 | 0.6 |
 |:--|:--|:--|
 | `NormL1(Inf, w)` at step `γ = 0` ([#665](https://github.com/mlakolar/ProximalBase.jl/issues/665)) | Input returned unchanged (`shrink(x, 0⋅Inf)` read as a zero threshold) | Projection onto the closure of the domain: `+0` where `w[i] > 0`, including `NaN`/`±Inf` inputs; unchanged where `w[i] = 0`. Unweighted `NormL1(Inf)` gives all `+0` |
+| `NormL1(λ, w)` at step `γ = 0` with a finite level and an infinite weight `w[i]` ([#853](https://github.com/mlakolar/ProximalBase.jl/issues/853)) | Input returned unchanged: `prox(NormL1(1.0, [Inf]), [2.0], 0.0)` was `[2.0]` | `+0` at that entry for a finite input: `[0.0]` |
+| `NormL1(Inf, w)` at a positive step with `NaN` or `±Inf` inputs where `w[i] > 0` | `NaN`: `prox(NormL1(Inf, ones(4)), [NaN, Inf, -Inf, 2.0], 1.0)` was `[NaN, NaN, NaN, 0.0]` | `+0`: all four entries are `0.0` |
 | `LinearFunction(c, d)(x)` at a matrix `SparseIterate` `x`, with `NaN` or `±Inf` in `c` at a position that `x` does not store or stores as `+0` or `-0` | `NaN`: the value was `dot(c, x) + d`, which formed the product of the coefficient and the zero at each position it visited (all `mn` positions for a dense `c`, the `p` diagonal positions for a `Diagonal`) | The value of the stored nonzero entries plus `d`, with `c` not read at a zero, in `O(nactive(x))` (`O(p)` for a `Diagonal` `c`, which scans the `p` diagonal positions). A nonzero entry of `x` keeps ordinary arithmetic, a `NaN` coefficient there gives `NaN`. The overflow recovery requires the coefficients at the nonzero entries to be finite, not all of `c`. `f(Matrix(x))` and `dot(c, x)` are unchanged and give `NaN` there |
 | `maximum(prox(NormLinf(0.5f0), [fill(0.17933106f0, 100_000); 1f0], 1f0))`, the clip level of `NormLinf` ([#1003](https://github.com/mlakolar/ProximalBase.jl/issues/1003), [#987](https://github.com/mlakolar/ProximalBase.jl/issues/987)) | `0.17933007f0` where the exact level is `0.5` (Julia 1.10.13, default mode, AMD Zen 3; the result depends on the order of the vectorized sums). The level was wrong where a large group of equal or nearly equal entries lay within the rounding of a sum of the entries from the level | `0.5f0`. The level now changes by roundings where the old level was accurate, and by more on inputs of this kind; the bound `2.25 n eps(T) ‖x‖∞ + 2nδ` is in the [numerical contract](numerics.md) |
 
-Positive steps, finite levels at `γ = 0`, infinite coordinate weights at a
-finite level (#853) and finite-factor overflow (#866) are unchanged. See
+The rows above are examples, not a complete list: other `NormL1` results can
+differ from 0.5.4, for example where a threshold is now computed in a wider
+type. The limitation of #866 remains: an infinite input with a threshold that
+overflows gives `NaN`, as in 0.5.4. See
 [NaN, infinities and zeros](numerics.md#NaN,-infinities-and-zeros).
 
 ## Changed argument checks
 
-| Call | Before | Now |
+| Call | 0.5.4 | 0.6 |
 |:--|:--|:--|
-| `LinearFunction(c, d)` with `c` and `x` of the same length but different shapes, such as a vector `c` and a matrix `x`, or a `2 × 3` `c` and a `3 × 2` `x` | Accepted or refused depending on which `dot` method the array types reached: dense pairs were accepted (the prox paired entries in linear order), sparse pairs were refused by the value but accepted by `gradient!` and `prox!` | `DimensionMismatch` from every oracle, before any output is written. `c` must satisfy `size(c) == size(x)`; on a `SymmetricSparseIterate` it must be `p × p`, including for `kkt_violation` |
+| `LinearFunction(c, d)` with `c` and `x` of the same length but different shapes, such as a vector `c` and a matrix `x`, or a `2 × 3` `c` and a `3 × 2` `x` | Accepted for dense pairs and, for example, a sparse vector `c` with a sparse matrix `x`: the entries were paired in linear order (in the archive, whether a pair was accepted depended on the `dot` method that the array types reached) | `DimensionMismatch` from every oracle, before any output is written. `c` must satisfy `size(c) == size(x)`; on a `SymmetricSparseIterate` it must be `p × p`, including for `kkt_violation` |
+| A negative or `NaN` scalar step to `prox`, `prox!` or `value_and_prox!` of `NormL0`, `NormL1Nonneg`, `ElasticNet`, `MCP`, `SCAD`, `NormL2`, `NormLinf`, `GroupNormL2`, `GroupNormLinf`, `SparseGroupNormL2`, `IndNonnegative`, `IndBox`, `IndBallLinf`, `IndBallL0`, `IndBallL1` or `IndBallL2` | The arithmetic was applied (for example `prox(NormL0(1.0), [0.5, 2.0], -1.0)` returned the input) | `ArgumentError` before any output is written. `NormL1` and `SqrNormL2` do not check the step; for `QuadraticFunction` see the next section |
 
-Pairs of the same size are unchanged, with the same values. To keep a model
+Pairs of the same size satisfy the new check. Their values can still differ
+from 0.5.4 where the numerics changed; see
+[Changed numerical results](#Changed-numerical-results) for examples, such as a
+non-finite coefficient at a zero of a `SparseIterate`. To keep a model
 written with a flattened coefficient vector, reshape it once to the shape of the
 argument, as in `LinearFunction(reshape(c, size(x)), d)`.
 
 ## Changed traits and proximal domains
 
-| Call | Before | Now |
+| Call | 0.5.4 | 0.6 |
 |:--|:--|:--|
 | `isconvex` of `QuadraticFunction`, its type or an instance, and of `Scaled` of it ([#919](https://github.com/mlakolar/ProximalBase.jl/issues/919)) | `true` | `false`, which means that convexity is not guaranteed for an arbitrary instance; `f` is convex when the symmetric `A` is positive semidefinite |
 | `prox!`, `prox` and `value_and_prox!` of `QuadraticFunction`, directly or through `Scaled`, when the smallest eigenvalue `λmin` of the cached decomposition of `A` is negative and the rounded product `γT·(-λmin)` is not `< 1` (a NaN step included), where `γT` is the step after the factors of any `Scaled` are applied, converted to the element type of the function ([#919](https://github.com/mlakolar/ProximalBase.jl/issues/919)) | Unchecked spectral division by `1 + γλi`, which could return non-finite values or finite values that are not the proximal point | `DomainError` before the output is written |

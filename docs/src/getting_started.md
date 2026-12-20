@@ -7,15 +7,15 @@ proximal-gradient method.
 
 ## Installation
 
-To install the development version shown in this manual in Julia 1.10 or later:
+This manual describes ProximalBase 0.6. To install it in Julia 1.10 or later:
 
 ```julia
 using Pkg
-Pkg.add(url="https://github.com/mlakolar/ProximalBase.jl", rev="master")
+Pkg.add(name="ProximalBase", version="0.6")
 ```
 
 For a local checkout, use `Pkg.develop(path="/path/to/ProximalBase.jl")` instead.
-A registry release may have a different API; see [migration](migration.md).
+Releases before 0.6 have a different API; see [migration](migration.md).
 The documentation and CI are validated on Linux with current Julia 1.x.
 
 ## A lasso objective

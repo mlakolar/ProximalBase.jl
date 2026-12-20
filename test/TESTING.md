@@ -247,8 +247,8 @@ references, layout ownership and cache preservation, conversions and preflight e
 including activation, active zeros, aliases, conversion/partial failures, custom
 callbacks, offset axes and live block views after whole-iterate replacement.
 `cache_and_blocks` protects cache reset after referenced data mutations and
-block-coordinate KKT semantics. `ci_contract` protects required Linux gates and
-inventory rejection. The local helper contains only allocation measurement and
+block-coordinate KKT semantics. `ci_contract` protects required Linux gates, the conditions of the
+documentation publication jobs and inventory rejection. The local helper contains only allocation measurement and
 frozen storage bookkeeping checks, with no packaged Testing extension.
 
 `mcp` checks the minimax concave penalty and its global proximal operator
@@ -283,7 +283,7 @@ side does not count) and is a top-level `*.md` file, a `.md`, `.svg`, `.png` or
 strict docs build runs the executable Documenter blocks of the Markdown pages it
 builds, docstring doctests and the isolated Literate examples. When the job
 succeeds with `docs_only=false` (any other path, an empty change set, a push
-without a usable `before` commit or a manual run), the shards run.
+without a usable `before` commit, a tag push or a manual run), the shards run.
 `scripts/ci_changes.py` classifies the change and `scripts/test_ci_changes.py`
 tests it.
 The runner validates the complete inventory and weight table before selection,

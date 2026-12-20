@@ -3,7 +3,8 @@
 
 The classifier compares the checked-out HEAD with the base the event is
 validated against: the first parent of the pull-request merge commit, or the
-`before` commit of a push to master or release/0.6. After a successful classification, when
+`before` commit of a push to master or release/0.6. A tag push
+(`GITHUB_REF` under `refs/tags/`) has no base, whatever its `before`. After a successful classification, when
 `GITHUB_OUTPUT` names a file, it appends `docs_only=true|false` and
 `base=<sha>` (empty when no base is usable). If `before` is still
 unavailable after a fetch attempt, the result is `docs_only=false`.
@@ -122,6 +123,10 @@ def base_for_event(event_name: str, env) -> str | None:
             )
         return parents[0]
     if event_name == "push":
+        if env.get("GITHUB_REF", "").startswith("refs/tags/"):
+            # A tag push, including a moved tag, is validated in full whatever its `before`.
+            print("tag push is not classified")
+            return None
         before = env.get("PUSH_BEFORE_SHA", "")
         if before == "":
             print("push has no previous commit (missing before)")

@@ -76,7 +76,7 @@ the classification job succeeds with `docs_only=true`, the test shards and the
 benchmark are skipped; the strict docs build is scheduled independently and is
 still required. When it succeeds with
 `docs_only=false`, they run: this covers any other change, an empty change set,
-a push without a usable previous commit and a manual run. The strict docs build
+a push without a usable previous commit, a tag push and a manual run. The strict docs build
 runs the executable Documenter blocks of the Markdown pages it builds, docstring
 doctests and isolated Literate examples. The classifier is `scripts/ci_changes.py`, with tests in
 `scripts/test_ci_changes.py`. The required checks remain `PR required jobs` and
@@ -87,7 +87,7 @@ Job-specific Julia caches are reused on subsequent runs. Reproduce one
 shard with `julia scripts/test.jl --shard=1/6` (or `2/6` to `6/6`).
 Scheduled and manual cross-platform runs, focused native runs and release
 validation use `.github/workflows/full-validation.yml` (see `test/TESTING.md`);
-they are not required checks. Scheduled full validation runs on the default branch (`master`); dispatch release mode explicitly on `release/0.6` at the exact candidate SHA. Only master pushes publish development documentation; release-branch pushes validate documentation without deploying it. GPU automation remains deferred. No release or
+they are not required checks. Scheduled full validation runs on the default branch (`master`); dispatch release mode explicitly on `release/0.6` at the exact candidate SHA. Only master pushes publish development documentation (`/dev/`); release-branch pushes validate documentation without deploying it. A pushed release tag `vX.Y.Z` runs every lane on the tagged commit, and then publishes `/vX.Y.Z/` and moves `/stable/` only if `scripts/release_docs_check.py` passes: the tag resolves to that commit, `Project.toml` has version `X.Y.Z`, the commit is on `release/X.Y`, and a successful release-mode Full validation run exists for that exact commit. Push the tag only after the maintainer approves publication, and only after the version is registered in General, so that the published manual's registry install works; push it with a maintainer identity, not a workflow `GITHUB_TOKEN`, so that the push runs CI. The tag check runs in a job without write permissions; only a qualified tag enters the `gh-pages-writes` group, in the `release-documentation` environment, where, directly before publication, the tag and the release branch are rechecked and an existing `/vX.Y.Z/` built from another commit is never replaced. Before the first release tag, the maintainer configures and verifies a tag ruleset that restricts creating, moving and deleting `v*` tags, and the `release-documentation` environment with a required reviewer and a deployment rule for `v*` tags. With a single maintainer, do not enable "Prevent self-review" there, or the job cannot be approved. A tag pushed before that setup creates the environment without protection. GPU automation remains deferred. No release or
 ProximalSolvers pin/source change is implied.
 
 ## Julia performance and correctness

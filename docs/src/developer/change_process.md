@@ -62,7 +62,17 @@ On master pushes, a deployment job becomes eligible after `gate` and `docs`
 succeed. Its publication steps run only if the fetched `refs/heads/master` tip
 equals its commit at the time of the check: the job then attempts to retrieve
 the validated HTML artifact and publish development documentation with
-`docs/deploy.jl`. After `gate` and `docs` succeed, a separate job for
+`docs/deploy.jl`. On a pushed release tag `vX.Y.Z`, every lane runs on the
+tagged commit (a tag push is never documentation-only). After all lanes
+succeed, a check job without write permissions runs
+`scripts/release_docs_check.py`: the tag resolves to the commit, `Project.toml`
+has version `X.Y.Z`, the commit is on `release/X.Y` and a successful
+release-mode Full validation run exists for that exact commit. Only then does a
+publication job in the `release-documentation` environment take the
+`gh-pages-writes` lock and, directly before publication, recheck the tag and
+the release branch and refuse to replace a `/vX.Y.Z/` built from another commit, and publish the validated HTML artifact to `/vX.Y.Z/`,
+moving `/stable/`. `/dev/`, previews and older versions are kept. After `gate` and `docs`
+succeed, a separate job for
 same-repository non-draft PRs becomes eligible to publish their validated HTML
 artifact to an isolated `gh-pages` preview through a separate job that never
 executes PR code. Local `docs/make.jl` only validates/builds. Do not bypass

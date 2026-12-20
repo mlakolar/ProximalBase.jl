@@ -108,7 +108,8 @@ The GPU extension `ProximalBaseGPUArraysCoreExt` and the extension
     value, call the three-argument screen `kkt_violation(g, v, i)`.
   - Group methods (`GroupNormL2`, `GroupNormLinf`, `SparseGroupNormL2`):
     v0.5.4 already read the point, but at a nonzero group returned `abs(v[i])`
-    (`abs(v[i]) - λ1` for `SparseGroupNormL2`); 0.6 returns the block
+    (`abs(v[i]) - λ1` for `SparseGroupNormL2`) for an array point, and the
+    group screen for an `AtomIterate` point; 0.6 returns the block
     subgradient distance. For example,
     `kkt_violation(GroupNormL2(1.0, [1:2]), [2.0, 4.0], [1.0, 0.0], 1)` was
     `2.0` and is about `5.259`. There is no three-argument replacement for

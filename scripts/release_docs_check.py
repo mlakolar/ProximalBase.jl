@@ -21,8 +21,9 @@ nonzero, and the job publishes nothing, unless all of the following hold:
 With `--publication`, the job that holds the gh-pages lock rechecks 1, 2, 4
 and 5 immediately before publishing, and also requires that an existing
 `vX.Y.Z` folder on the remote `gh-pages` was last built from this commit:
-Documenter's commit subject `build based on <abbreviated SHA>` must resolve,
-unambiguously in the full checkout, to exactly this commit. A published version
+Documenter's commit subject `build based on <abbreviated SHA>` must be the
+prefix of exactly one object in the full checkout, and that object must be this
+commit (refs are not consulted). A published version
 is thus never replaced by another commit; a retry for the same commit is
 allowed.
 
@@ -185,9 +186,11 @@ def check_publication(tag: str, commit: str, repo: Path, remote: str) -> list[st
     tip = is_on_branch(repo, remote, release_branch(tag), commit)
     built = published_folder_commit(repo, remote, tag)
     if built is not None:
-        result = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{built}^{{commit}}"],
+        # Object IDs only: a ref with the same name as the abbreviation must not count.
+        result = subprocess.run(["git", "rev-parse", f"--disambiguate={built}"],
                                 cwd=repo, capture_output=True, text=True)
-        resolved = result.stdout.strip() if result.returncode == 0 else None
+        matches = result.stdout.split() if result.returncode == 0 else []
+        resolved = matches[0] if len(matches) == 1 else None
         if resolved != commit:
             raise CheckError(f"gh-pages already has {tag} built from {built} "
                              f"(resolves to {resolved or 'no unique commit'}), not {commit}")

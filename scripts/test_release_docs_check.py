@@ -238,12 +238,21 @@ class RepositoryTests(unittest.TestCase):
         self.assertIn("absent", self.publication(self.release)[2])
         self.publish_pages(f"build based on {self.release[:9]}")
         self.assertIn("built from this commit", self.publication(self.release)[2])
-        for other in (self.later[:9], "0000000", self.release[:7] + "0"):
+        # Another commit's abbreviation, and one that names no object here.
+        for other in (self.later[:9], "0000000"):
             self.publish_pages(f"build based on {other}")
             with self.subTest(other=other), self.assertRaisesRegex(r.CheckError, "already has v0.6.0 built from"):
                 self.publication(self.release)
         self.publish_pages("manual edit")
         with self.assertRaisesRegex(r.CheckError, "not a documentation build"):
+            self.publication(self.release)
+
+    def test_publication_recheck_ignores_refs_named_like_the_abbreviation(self):
+        self.push_tag(self.release)
+        self.publish_pages(f"build based on {self.later[:9]}")
+        # A local tag named like the other commit's abbreviation, pointing at this commit.
+        sh("git", "tag", "-f", self.later[:9], self.release, cwd=self.work)
+        with self.assertRaisesRegex(r.CheckError, "already has v0.6.0 built from"):
             self.publication(self.release)
 
     def test_publication_recheck_sees_a_moved_tag(self):

@@ -221,14 +221,15 @@ maximum of block 2-norms, not an ``\ell_\infty`` distance. `NormL2` and `NormLin
 What did not change, for the unscaled functions and for a single wrapper with a finite positive factor (nested wrappers
 with a product of factors that is not a normal number, and infinite factors, have the changes listed below):
 
-* Three-argument calls `kkt_violation(g,v,i)` when `v` and the function's parameters are of one floating type,
-  except the screen of a nested wrapper around `LinearFunction` and a centered `SqrNormL2` (corrected below), of
+* Three-argument calls `kkt_violation(g,v,i)` for ordinary inputs: `v`, the levels and the weights finite and of
+  one floating type, except the screen of a nested wrapper around `LinearFunction` and a centered `SqrNormL2` (corrected below), of
   `NormL2` and `NormLinf` (an `ArgumentError` below) and of an `ElasticNet` with an infinite `λ2`
   (`kkt_violation(ElasticNet(1.0, Inf), [2.0], 1)` was `1.0` and is `-Inf`, also in the four-argument form at a
   zero coordinate). A mixed-type call is computed in the working type of the call:
   `kkt_violation(NormL1(0.1), Float32[1], 1)` was the `Float64` `0.9` and is `0.9f0`.
 * Four-argument calls at zero coordinates, when `x`, `v` and the function's parameters
-  (levels, weights, centers and coefficients) are `Float32` or `Float64` arrays and values of one type, `v` is finite and
+  (levels, weights, centers and coefficients) are `Float32` or `Float64` arrays and values of one type, `v`, the
+  levels and the weights are finite and
   the function is neither a `SqrNormL2` with an infinite level nor an `ElasticNet` with an infinite `λ2`: they
   return the same values as
   before. A working-set solver that ranks the inactive coordinates of a `SparseIterate` with
@@ -305,7 +306,8 @@ What changed besides the values of the table:
   three-argument and four-argument forms. `IndNonnegative` keeps the three-argument screen and loses the
   four-argument form of 0.5.4. A solver that screens these functions computes the score in its own code.
 * `Scaled` over a function of the package without a score (for example `2 * LogisticLoss(y, X)` in the
-  four-argument form) throws a `MethodError` for the call on the `Scaled` function, as in 0.5.4. For the built-in indicators see the note on scaled built-in
+  four-argument form) throws a `MethodError` for the call on the `Scaled` function. 0.5.4 also threw a
+  `MethodError`, but for the inner function and a private array type. For the built-in indicators see the note on scaled built-in
   indicators above ([#1080](https://github.com/mlakolar/ProximalBase.jl/issues/1080)).
 * A function defined outside the package gets its three-argument method's value at a zero
   coordinate and an `ArgumentError` at a nonzero one, on arrays, a `BlockIterate` and a
@@ -322,7 +324,8 @@ What changed besides the values of the table:
 
 If code relied on the old value at a nonzero coordinate of `NormL1`, `NormL1Nonneg`, `ElasticNet`,
 `ZeroFunction`, `LinearFunction` or `SqrNormL2`, call the three-argument form `kkt_violation(g,v,i)`, which
-is the screen of the coordinate assumed zero. The group penalties have no three-argument form (it throws
+is the screen of the coordinate assumed zero (the 0.5.4 value for the ordinary inputs described above;
+outside them, for example with an infinite level, the values can differ). The group penalties have no three-argument form (it throws
 `ArgumentError`); code that needs their 0.5.4 surrogate computes it directly.
 
 ## Restored functions
@@ -370,14 +373,15 @@ assuming conventional dense-array behavior.
 | Call | 0.5.4 | 0.6 |
 |:--|:--|:--|
 | `NormL1(Inf, w)` at step `γ = 0` ([#665](https://github.com/mlakolar/ProximalBase.jl/issues/665)) | Input returned unchanged (`shrink(x, 0⋅Inf)` read as a zero threshold) | Projection onto the closure of the domain: `+0` where `w[i] > 0`, including `NaN`/`±Inf` inputs; unchanged where `w[i] = 0`. Unweighted `NormL1(Inf)` gives all `+0` |
-| `NormL1(λ, w)` at step `γ = 0` with a finite level and an infinite weight `w[i]` ([#853](https://github.com/mlakolar/ProximalBase.jl/issues/853)) | Input returned unchanged: `prox(NormL1(1.0, [Inf]), [2.0], 0.0)` was `[2.0]` | `+0` at that entry: `[0.0]` |
+| `NormL1(λ, w)` at step `γ = 0` with a finite level and an infinite weight `w[i]` ([#853](https://github.com/mlakolar/ProximalBase.jl/issues/853)) | Input returned unchanged: `prox(NormL1(1.0, [Inf]), [2.0], 0.0)` was `[2.0]` | `+0` at that entry for a finite input: `[0.0]` |
 | `NormL1(Inf, w)` at a positive step with `NaN` or `±Inf` inputs where `w[i] > 0` | `NaN`: `prox(NormL1(Inf, ones(4)), [NaN, Inf, -Inf, 2.0], 1.0)` was `[NaN, NaN, NaN, 0.0]` | `+0`: all four entries are `0.0` |
 | `LinearFunction(c, d)(x)` at a matrix `SparseIterate` `x`, with `NaN` or `±Inf` in `c` at a position that `x` does not store or stores as `+0` or `-0` | `NaN`: the value was `dot(c, x) + d`, which formed the product of the coefficient and the zero at each position it visited (all `mn` positions for a dense `c`, the `p` diagonal positions for a `Diagonal`) | The value of the stored nonzero entries plus `d`, with `c` not read at a zero, in `O(nactive(x))` (`O(p)` for a `Diagonal` `c`, which scans the `p` diagonal positions). A nonzero entry of `x` keeps ordinary arithmetic, a `NaN` coefficient there gives `NaN`. The overflow recovery requires the coefficients at the nonzero entries to be finite, not all of `c`. `f(Matrix(x))` and `dot(c, x)` are unchanged and give `NaN` there |
 | `maximum(prox(NormLinf(0.5f0), [fill(0.17933106f0, 100_000); 1f0], 1f0))`, the clip level of `NormLinf` ([#1003](https://github.com/mlakolar/ProximalBase.jl/issues/1003), [#987](https://github.com/mlakolar/ProximalBase.jl/issues/987)) | `0.17933007f0` where the exact level is `0.5` (Julia 1.10.13, default mode, AMD Zen 3; the result depends on the order of the vectorized sums). The level was wrong where a large group of equal or nearly equal entries lay within the rounding of a sum of the entries from the level | `0.5f0`. The level now changes by roundings where the old level was accurate, and by more on inputs of this kind; the bound `2.25 n eps(T) ‖x‖∞ + 2nδ` is in the [numerical contract](numerics.md) |
 
-Relative to 0.5.4, finite levels and weights at any nonnegative step, finite
-inputs at an infinite level and positive step, and finite-factor overflow (#866)
-are unchanged. See
+The rows above are examples, not a complete list: other `NormL1` results can
+differ from 0.5.4, for example where a threshold is now computed in a wider
+type. The limitation of #866 remains: an infinite input with a threshold that
+overflows gives `NaN`, as in 0.5.4. See
 [NaN, infinities and zeros](numerics.md#NaN,-infinities-and-zeros).
 
 ## Changed argument checks
@@ -387,9 +391,10 @@ are unchanged. See
 | `LinearFunction(c, d)` with `c` and `x` of the same length but different shapes, such as a vector `c` and a matrix `x`, or a `2 × 3` `c` and a `3 × 2` `x` | Accepted for dense pairs and, for example, a sparse vector `c` with a sparse matrix `x`: the entries were paired in linear order (in the archive, whether a pair was accepted depended on the `dot` method that the array types reached) | `DimensionMismatch` from every oracle, before any output is written. `c` must satisfy `size(c) == size(x)`; on a `SymmetricSparseIterate` it must be `p × p`, including for `kkt_violation` |
 | A negative or `NaN` scalar step to `prox`, `prox!` or `value_and_prox!` of `NormL0`, `NormL1Nonneg`, `ElasticNet`, `MCP`, `SCAD`, `NormL2`, `NormLinf`, `GroupNormL2`, `GroupNormLinf`, `SparseGroupNormL2`, `IndNonnegative`, `IndBox`, `IndBallLinf`, `IndBallL0`, `IndBallL1` or `IndBallL2` | The arithmetic was applied (for example `prox(NormL0(1.0), [0.5, 2.0], -1.0)` returned the input) | `ArgumentError` before any output is written. `NormL1` and `SqrNormL2` do not check the step; for `QuadraticFunction` see the next section |
 
-Pairs of the same size are accepted as before, with the same values except for
-the changes in [Changed numerical results](#Changed-numerical-results), such as
-a non-finite coefficient at a zero of a `SparseIterate`. To keep a model
+Pairs of the same size satisfy the new check. Their values can still differ
+from 0.5.4 where the numerics changed; see
+[Changed numerical results](#Changed-numerical-results) for examples, such as a
+non-finite coefficient at a zero of a `SparseIterate`. To keep a model
 written with a flattened coefficient vector, reshape it once to the shape of the
 argument, as in `LinearFunction(reshape(c, size(x)), d)`.
 

@@ -218,22 +218,25 @@ the block mismatch ``\lVert v_G+c\,x_G/\lVert x_G\rVert_2\rVert_2``, which is ze
 The full-point value is the maximum of `0` and of the positive block scores, here about `0`; it is a
 maximum of block 2-norms, not an ``\ell_\infty`` distance. `NormL2` and `NormLinf` have the full-point form and no other.
 
-What did not change, for the unscaled functions and for a single wrapper with a finite positive factor (nested wrappers
-with a product of factors that is not a normal number, and infinite factors, have the changes listed below):
+What did not change is the screening convention, for the unscaled functions and for a single wrapper with a finite
+positive factor (nested wrappers with a product of factors that is not a normal number, and infinite factors, have the
+changes listed below). The values below agree with 0.5.4 up to rounding for ordinary inputs: finite, of one floating
+type, and with no intermediate result outside the floating-point range. Near the range limits the new arithmetic can
+differ: `kkt_violation(GroupNormL2(m, [1:4], [2.0]), fill(m, 4), zeros(4), 1)` with `m = floatmax(Float64)` was `NaN`
+and is `0.0`.
 
-* Three-argument calls `kkt_violation(g,v,i)` for ordinary inputs: `v`, the levels and the weights finite and of
-  one floating type, except the screen of a nested wrapper around `LinearFunction` and a centered `SqrNormL2` (corrected below), of
+* Three-argument calls `kkt_violation(g,v,i)` for ordinary inputs, except the screen of a nested wrapper around `LinearFunction` and a centered `SqrNormL2` (corrected below), of
   `NormL2` and `NormLinf` (an `ArgumentError` below) and of an `ElasticNet` with an infinite `λ2`
   (`kkt_violation(ElasticNet(1.0, Inf), [2.0], 1)` was `1.0` and is `-Inf`, also in the four-argument form at a
   zero coordinate). A mixed-type call is computed in the working type of the call:
   `kkt_violation(NormL1(0.1), Float32[1], 1)` was the `Float64` `0.9` and is `0.9f0`.
 * Four-argument calls at zero coordinates, when `x`, `v` and the function's parameters
   (levels, weights, centers and coefficients) are `Float32` or `Float64` arrays and values of one type, `v`, the
-  levels and the weights are finite and
+  levels and the weights are finite, no intermediate result leaves the floating-point range, and
   the function is neither a `SqrNormL2` with an infinite level nor an `ElasticNet` with an infinite `λ2`: they
-  return the same values as
+  return the same values, up to rounding, as
   before. A working-set solver that ranks the inactive coordinates of a `SparseIterate` with
-  the four-argument form in that case is unaffected in the values it receives, although each call of the four-argument
+  the four-argument form in that case receives the same values up to rounding, although each call of the four-argument
   form does more work than a call of the screen (see [scoring a coordinate](@ref kkt-screens)). Outside that case the arithmetic is in
   the working type of the call, which can differ: for `f = SqrNormL2(0.1, Float32[1])`,
   `v = Float32[1]` and `x = Float32[0]` the value was the `Float64` `0.9` before 0.6 and is the
@@ -324,8 +327,8 @@ What changed besides the values of the table:
 
 If code relied on the old value at a nonzero coordinate of `NormL1`, `NormL1Nonneg`, `ElasticNet`,
 `ZeroFunction`, `LinearFunction` or `SqrNormL2`, call the three-argument form `kkt_violation(g,v,i)`, which
-is the screen of the coordinate assumed zero (the 0.5.4 value for the ordinary inputs described above;
-outside them, for example with an infinite level, the values can differ). The group penalties have no three-argument form (it throws
+is the screen of the coordinate assumed zero (the 0.5.4 value up to rounding for the ordinary inputs described
+above; outside them, for example with an infinite level or near overflow, the values can differ). The group penalties have no three-argument form (it throws
 `ArgumentError`); code that needs their 0.5.4 surrogate computes it directly.
 
 ## Restored functions

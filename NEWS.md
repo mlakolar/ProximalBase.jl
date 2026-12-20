@@ -152,8 +152,8 @@ factors throw `ArgumentError`. See
   See [Sparse group lasso](https://mlakolar.github.io/ProximalBase.jl/v0.6.0/migration/#Sparse-group-lasso).
 - `restrict` is no longer defined for `GroupNormL2` and `GroupNormLinf`.
 - `IndBallL0` on a dense `Symmetric` matrix or a `SymmetricSparseIterate`
-  counts an off-diagonal pair as two entries and, by default, counts nonzero
-  diagonal entries. For a limit of `k_edges` off-diagonal pairs with an
+  counts an off-diagonal pair as two entries (v0.5.4 counted it once) and, by
+  default, counts nonzero diagonal entries. For a limit of `k_edges` off-diagonal pairs with an
   unrestricted diagonal, use `IndBallL0(2*k_edges; diagonal = false)`.
   See [Restored functions](https://mlakolar.github.io/ProximalBase.jl/v0.6.0/migration/#Restored-functions).
 

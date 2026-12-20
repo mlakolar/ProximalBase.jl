@@ -180,6 +180,13 @@ factors throw `ArgumentError`. See
 
 - `NormL1(Inf, w)` at step `γ = 0` returns `+0` where `w[i] > 0`; v0.5.4
   returned the input. `ElasticNet` with an infinite `λ1` follows the same rule.
+  An infinite weight at a finite level and `γ = 0`, and `NaN` or `±Inf` inputs
+  at an infinite level and a positive step, also give `+0`; v0.5.4 returned the
+  input and `NaN`, respectively.
+- `kkt_violation` of an `ElasticNet` with an infinite `λ2` is `-Inf` at a zero
+  coordinate (v0.5.4: the `NormL1` screen). Mixed-type screens are computed in
+  the working type, e.g. `kkt_violation(NormL1(0.1), Float32[1], 1)` is
+  `0.9f0` (v0.5.4: the `Float64` `0.9`).
 - `LinearFunction(c, d)(x)` at a matrix `SparseIterate` does not read `c` at
   zero entries of `x`, so a `NaN` or infinite coefficient there no longer
   makes the value `NaN`.

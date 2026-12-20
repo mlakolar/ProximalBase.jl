@@ -18,6 +18,12 @@ nonzero, and the job publishes nothing, unless all of the following hold:
    both succeeded (scripts/full_validation_verdict.py then has required all
    planned cells and a successful CI.yml run on the commit).
 
+With `--publication`, the job that holds the gh-pages lock rechecks 1, 2 and 4
+immediately before publishing, and also requires that an existing `vX.Y.Z`
+folder on the remote `gh-pages` was last built from this commit (Documenter's
+commit subject `build based on <abbreviated SHA>`), so a published version is
+never replaced by another commit. A retry for the same commit is allowed.
+
 The runs file is a JSON list of objects with `id`, `head_sha`, `head_branch`,
 `event`, `conclusion`, `path`, `html_url` and `jobs` (a list of objects with
 `name`, `conclusion` and `steps`, each step with `name` and `conclusion`), as
@@ -63,8 +69,10 @@ def project_version(path: Path) -> str:
     return version
 
 
-def run_rejection(run: dict, commit: str, branch: str) -> list[str]:
+def run_rejection(run, commit: str, branch: str) -> list[str]:
     """Return the reasons a Full validation run does not qualify the commit."""
+    if not isinstance(run, dict):
+        return [f"the record is a {type(run).__name__}, not an object"]
     reasons = []
     if run.get("path") != FULL_VALIDATION_PATH:
         reasons.append(f"workflow path {run.get('path')!r} is not {FULL_VALIDATION_PATH}")
@@ -76,7 +84,11 @@ def run_rejection(run: dict, commit: str, branch: str) -> list[str]:
         reasons.append(f"event {run.get('event')!r} is not workflow_dispatch")
     if run.get("conclusion") != "success":
         reasons.append(f"conclusion {run.get('conclusion')!r} is not success")
-    verdicts = [job for job in run.get("jobs") or [] if job.get("name") == VERDICT_JOB]
+    jobs = run.get("jobs")
+    if not isinstance(jobs, list) or not all(isinstance(job, dict) for job in jobs):
+        reasons.append("its jobs are not a list of objects")
+        return reasons
+    verdicts = [job for job in jobs if job.get("name") == VERDICT_JOB]
     if len(verdicts) != 1:
         reasons.append(f"it has {len(verdicts)} {VERDICT_JOB!r} jobs, not one")
         return reasons
@@ -85,7 +97,8 @@ def run_rejection(run: dict, commit: str, branch: str) -> list[str]:
         reasons.append(f"{VERDICT_JOB!r} concluded {verdict.get('conclusion')!r}")
     steps = {}
     for step in verdict.get("steps") or []:
-        steps.setdefault(step.get("name"), []).append(step.get("conclusion"))
+        if isinstance(step, dict):
+            steps.setdefault(step.get("name"), []).append(step.get("conclusion"))
     for name in (RELEASE_STEP, CELLS_STEP):
         if steps.get(name) != ["success"]:
             reasons.append(f"verdict step {name!r} concluded {steps.get(name)!r}, not ['success'] (release mode)")
@@ -101,7 +114,8 @@ def check_full_validation(runs: list, commit: str, branch: str) -> str:
         reasons = run_rejection(run, commit, branch)
         if not reasons:
             return run.get("html_url") or f"run {run.get('id')}"
-        rejections.append(f"run {run.get('id')}: " + "; ".join(reasons))
+        label = run.get("id") if isinstance(run, dict) else "?"
+        rejections.append(f"run {label}: " + "; ".join(reasons))
     detail = "".join(f"\n  - {r}" for r in rejections) or " (no runs listed)"
     raise CheckError(
         f"no successful release-mode Full validation run on {branch} at {commit}:{detail}"
@@ -138,6 +152,39 @@ def is_on_branch(repo: Path, remote: str, branch: str, commit: str) -> str:
     return tip
 
 
+def published_folder_commit(repo: Path, remote: str, folder: str) -> str | None:
+    """Return the abbreviated SHA of the last build of `folder` on remote gh-pages, or None if absent."""
+    git("fetch", "--no-tags", remote, "refs/heads/gh-pages", cwd=repo)
+    if not git("ls-tree", "FETCH_HEAD", "--", folder, cwd=repo).strip():
+        return None
+    subject = git("log", "-1", "--format=%s", "FETCH_HEAD", "--", folder, cwd=repo).strip()
+    m = re.fullmatch(r"build based on ([0-9a-f]{7,40})", subject)
+    if m is None:
+        raise CheckError(f"gh-pages folder {folder} was last changed by {subject!r}, not a documentation build")
+    return m[1]
+
+
+def check_publication(tag: str, commit: str, repo: Path, remote: str) -> list[str]:
+    """Recheck the tag immediately before publishing and refuse to replace another commit's version."""
+    release_branch(tag)
+    if not SHA_PATTERN.fullmatch(commit):
+        raise CheckError(f"commit {commit!r} is not a 40-digit lowercase hexadecimal SHA")
+    head = git("rev-parse", "HEAD", cwd=repo).strip()
+    if head != commit:
+        raise CheckError(f"the checkout is at {head}, not {commit}")
+    tagged = remote_tag_commit(repo, remote, tag)
+    if tagged != commit:
+        raise CheckError(f"tag {tag} on {remote} resolves to {tagged}, not {commit}")
+    built = published_folder_commit(repo, remote, tag)
+    if built is not None and not commit.startswith(built):
+        raise CheckError(f"gh-pages already has {tag} built from {built}, not {commit}")
+    state = "absent" if built is None else f"built from this commit ({built})"
+    return [
+        f"- tag `{tag}` still resolves to `{commit}` on `{remote}`",
+        f"- existing `gh-pages` folder `{tag}`: {state}",
+    ]
+
+
 def check(tag: str, commit: str, repo: Path, project: Path, remote: str, runs: list) -> list[str]:
     """Run every check; return the lines of a passing report or raise CheckError."""
     branch = release_branch(tag)
@@ -169,12 +216,19 @@ def main(argv=None) -> int:
     parser.add_argument("--repo", type=Path, default=Path("."))
     parser.add_argument("--project", type=Path, default=Path("Project.toml"))
     parser.add_argument("--remote", default="origin")
-    parser.add_argument("--full-validation-runs", type=Path, required=True)
+    parser.add_argument("--full-validation-runs", type=Path)
+    parser.add_argument("--publication", action="store_true",
+                        help="recheck the tag and the existing gh-pages folder before publishing")
     parser.add_argument("--summary", type=Path)
     args = parser.parse_args(argv)
+    if args.publication == (args.full_validation_runs is not None):
+        parser.error("give exactly one of --full-validation-runs and --publication")
     try:
-        runs = json.loads(args.full_validation_runs.read_text())
-        lines = check(args.tag, args.commit, args.repo, args.project, args.remote, runs)
+        if args.publication:
+            lines = check_publication(args.tag, args.commit, args.repo, args.remote)
+        else:
+            runs = json.loads(args.full_validation_runs.read_text())
+            lines = check(args.tag, args.commit, args.repo, args.project, args.remote, runs)
     except (CheckError, OSError, ValueError, tomllib.TOMLDecodeError) as err:
         message = f"Release documentation is not published: {err}"
         print(message, file=sys.stderr)

@@ -321,64 +321,98 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DOCUMENTER_KEY: ${{ secrets.DOCUMENTER_KEY }}
-  deploy-release-docs:
-    name: Publish release documentation
-    # As for deploy-docs: !cancelled() replaces the implicit success() check,
-    # and the gate and docs results and event conditions are additional
-    # requirements. The publication steps below also require the release check
-    # of scripts/release_docs_check.py to pass for this tag and commit.
+  release-docs-check:
+    name: Check release documentation publication
+    # A pushed tag is qualified here, without write permissions and outside the
+    # gh-pages-writes group, so that only a qualified tag waits for that lock.
+    # The ordinary lanes must all have run and succeeded: a tag push is never
+    # classified as documentation-only (scripts/ci_changes.py).
     if: >-
       !cancelled() &&
       needs.gate.result == 'success' &&
       needs.docs.result == 'success' &&
+      needs.test.result == 'success' &&
+      needs.benchmark.result == 'success' &&
       github.event_name == 'push' &&
       startsWith(github.ref, 'refs/tags/v')
-    needs: [gate, docs]
+    needs: [gate, docs, test, benchmark]
     runs-on: ubuntu-latest
-    concurrency:
-      group: gh-pages-writes
-      cancel-in-progress: false
     permissions:
-      contents: write
+      contents: read
       actions: read
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       # The successful manual Full validation runs on this exact commit, with the
-      # jobs and steps of the attempt that succeeded.
+      # jobs and steps of the attempt that succeeded. Both listings are paginated.
       - name: Collect the Full validation runs of this commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/full-validation.yml/runs?head_sha=$GITHUB_SHA&event=workflow_dispatch&status=success&per_page=100" \
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/full-validation.yml/runs?head_sha=$GITHUB_SHA&event=workflow_dispatch&status=success&per_page=100" \
             --jq '.workflow_runs[] | {id, head_sha, head_branch, event, conclusion, path, html_url, run_attempt}' > "$RUNNER_TEMP/fv_candidates.jsonl"
           : > "$RUNNER_TEMP/fv_runs.jsonl"
           while read -r run; do
             id=$(jq -r '.id' <<< "$run")
             attempt=$(jq -r '.run_attempt' <<< "$run")
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/attempts/$attempt/jobs?per_page=100" \
-              --jq '[.jobs[] | {name, conclusion, steps: [(.steps // [])[] | {name, conclusion}]}]' < /dev/null > "$RUNNER_TEMP/fv_jobs.json"
+            # A record without a numeric id and attempt is kept without jobs; the check rejects it.
+            if [[ "$id" =~ ^[0-9]+$ && "$attempt" =~ ^[0-9]+$ ]]; then
+              gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$id/attempts/$attempt/jobs?per_page=100" \
+                --jq '.jobs[] | {name, conclusion, steps: [(.steps // [])[] | {name, conclusion}]}' < /dev/null | jq -s '.' > "$RUNNER_TEMP/fv_jobs.json"
+            else
+              echo 'null' > "$RUNNER_TEMP/fv_jobs.json"
+            fi
             jq -c --slurpfile jobs "$RUNNER_TEMP/fv_jobs.json" '. + {jobs: $jobs[0]}' <<< "$run" >> "$RUNNER_TEMP/fv_runs.jsonl"
           done < "$RUNNER_TEMP/fv_candidates.jsonl"
           jq -s '.' "$RUNNER_TEMP/fv_runs.jsonl" > "$RUNNER_TEMP/fv_runs.json"
-      # This job holds the gh-pages-writes lock. A failed check fails the job
-      # before any publication step.
       - name: Check the tag, version, release branch and Full validation of this commit
-        id: release
         run: |
           set -euo pipefail
           python3 -B scripts/test_release_docs_check.py
           python3 -B scripts/release_docs_check.py --tag "$GITHUB_REF_NAME" --commit "$GITHUB_SHA" \
             --project Project.toml --full-validation-runs "$RUNNER_TEMP/fv_runs.json" \
             --summary "$GITHUB_STEP_SUMMARY"
+  deploy-release-docs:
+    name: Publish release documentation
+    # Runs only after release-docs-check succeeded for this run. The
+    # release-documentation environment is where the maintainer can require an
+    # approval and restrict deployments to release tags.
+    if: >-
+      !cancelled() &&
+      needs.release-docs-check.result == 'success' &&
+      github.event_name == 'push' &&
+      startsWith(github.ref, 'refs/tags/v')
+    needs: [release-docs-check]
+    runs-on: ubuntu-latest
+    environment: release-documentation
+    concurrency:
+      group: gh-pages-writes
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # This job holds the gh-pages-writes lock. The recheck fails the job before
+      # any publication step if the tag moved or gh-pages already has this
+      # version from another commit.
+      - name: Recheck the tag and the published version folder
+        id: release
+        run: |
+          set -euo pipefail
+          python3 -B scripts/release_docs_check.py --publication --tag "$GITHUB_REF_NAME" \
+            --commit "$GITHUB_SHA" --summary "$GITHUB_STEP_SUMMARY"
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
       - name: Prepare documentation environment
         run: julia scripts/instantiate.jl docs
+      # The artifact of the strict docs job of this run.
       - name: Retrieve the validated HTML artifact
         uses: actions/download-artifact@v8
         with:

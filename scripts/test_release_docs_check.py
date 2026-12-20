@@ -98,6 +98,18 @@ class FullValidationTests(unittest.TestCase):
             with self.assertRaises(r.CheckError):
                 r.check_full_validation([run], self.commit, "release/0.6")
 
+    def test_malformed_candidates_do_not_hide_a_qualifying_run(self):
+        good = run_record(self.commit)
+        bad_jobs = run_record(self.commit, id=2)
+        bad_jobs["jobs"] = [None]
+        bad_steps = copy.deepcopy(good)
+        bad_steps["jobs"][1]["steps"].insert(0, None)
+        for runs in ([None, good], ["x", good], [bad_jobs, good], [run_record(self.commit, jobs="x"), good], [bad_steps]):
+            with self.subTest(runs=str(runs)[:40]):
+                r.check_full_validation(runs, self.commit, "release/0.6")
+        with self.assertRaisesRegex(r.CheckError, "not an object"):
+            r.check_full_validation([None, bad_jobs], self.commit, "release/0.6")
+
     def test_empty_and_malformed(self):
         with self.assertRaisesRegex(r.CheckError, "no runs listed"):
             r.check_full_validation([], self.commit, "release/0.6")
@@ -190,6 +202,55 @@ class RepositoryTests(unittest.TestCase):
         self.push_tag(self.release)
         with self.assertRaisesRegex(r.CheckError, "Full validation"):
             self.at(self.release, runs=[run_record(self.dev)])()
+
+    def publish_pages(self, subject, folder="v0.6.0"):
+        """Commit a gh-pages branch with `folder` under the given subject, as Documenter would."""
+        pages = Path(self.tmp.name) / "pages"
+        if not pages.exists():
+            sh("git", "init", "-q", "-b", "gh-pages", str(pages), cwd=self.tmp.name)
+            sh("git", "remote", "add", "origin", str(self.remote), cwd=pages)
+            (pages / "index.html").write_text("redirect\n")
+            sh("git", "add", "index.html", cwd=pages)
+            sh("git", "commit", "-q", "-m", "build based on 1234567", cwd=pages)
+        if folder is not None:
+            (pages / folder).mkdir(exist_ok=True)
+            (pages / folder / "index.html").write_text(subject + "\n")
+            sh("git", "add", folder, cwd=pages)
+            sh("git", "commit", "-q", "-m", subject, cwd=pages)
+        sh("git", "push", "-q", "-f", "origin", "gh-pages", cwd=pages)
+
+    def publication(self, commit):
+        sh("git", "checkout", "-q", "--detach", commit, cwd=self.work)
+        return r.check_publication("v0.6.0", commit, self.work, "origin")
+
+    def test_publication_recheck(self):
+        self.push_tag(self.release)
+        self.publish_pages("unused", folder=None)
+        self.assertIn("absent", self.publication(self.release)[1])
+        self.publish_pages(f"build based on {self.release[:9]}")
+        self.assertIn("built from this commit", self.publication(self.release)[1])
+        self.publish_pages(f"build based on {self.later[:9]}")
+        with self.assertRaisesRegex(r.CheckError, "already has v0.6.0 built from"):
+            self.publication(self.release)
+        self.publish_pages("manual edit")
+        with self.assertRaisesRegex(r.CheckError, "not a documentation build"):
+            self.publication(self.release)
+
+    def test_publication_recheck_sees_a_moved_tag(self):
+        self.push_tag(self.release)
+        self.publish_pages("unused", folder=None)
+        sh("git", "checkout", "-q", "--detach", self.release, cwd=self.work)
+        self.push_tag(self.later)
+        with self.assertRaisesRegex(r.CheckError, "resolves to"):
+            r.check_publication("v0.6.0", self.release, self.work, "origin")
+        with self.assertRaisesRegex(r.CheckError, "not a release tag"):
+            r.check_publication("v0.6.0-rc1", self.release, self.work, "origin")
+
+    def test_main_requires_one_mode(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            r.main(["--tag", "v0.6.0", "--commit", self.release])
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            r.main(["--tag", "v0.6.0", "--commit", self.release, "--publication", "--full-validation-runs", "x"])
 
     def test_main_exit_status_and_summary(self):
         self.push_tag(self.release)

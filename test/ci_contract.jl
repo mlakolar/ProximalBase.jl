@@ -51,7 +51,7 @@ end
 end
 @testset "documentation-only classification fails closed" begin
     @test occursin("name: Change classification / Linux",workflow)
-    for job in ("changes","test","benchmark","docs","required","gate","deploy-docs","deploy-release-docs")
+    for job in ("changes","test","benchmark","docs","required","gate","deploy-docs","release-docs-check","deploy-release-docs")
         @test !isempty(job_block(job))
     end
     required=job_block("required")
@@ -121,20 +121,37 @@ end
     @test !occursin("docs_only == 'true'",workflow)
     # A release tag publishes the validated HTML only after the release check passes.
     @test occursin("    tags: ['v*']\n",workflow)
+    tagref="github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
+    check=job_block("release-docs-check")
+    @test occursin("name: Check release documentation publication",check)
+    @test occursin("needs: [gate, docs, test, benchmark]",check)
+    @test job_if(check)==status*"needs.test.result == 'success' && needs.benchmark.result == 'success' && "*tagref
+    @test !occursin("concurrency:",check) && !occursin(": write",check)
+    @test occursin("contents: read",check) && occursin("actions: read",check)
+    @test occursin("persist-credentials: false",check)
+    @test occursin("gh api --paginate \"repos/\$GITHUB_REPOSITORY/actions/workflows/full-validation.yml/runs?head_sha=\$GITHUB_SHA&event=workflow_dispatch&status=success",check)
+    @test occursin("gh api --paginate \"repos/\$GITHUB_REPOSITORY/actions/runs/\$id/attempts/\$attempt/jobs",check)
+    @test occursin("scripts/test_release_docs_check.py",check)
+    @test occursin("scripts/release_docs_check.py --tag \"\$GITHUB_REF_NAME\" --commit \"\$GITHUB_SHA\"",check)
     release=job_block("deploy-release-docs")
     @test occursin("name: Publish release documentation",release)
-    @test occursin("needs: [gate, docs]",release)
-    @test job_if(release)==status*"github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
+    @test occursin("needs: [release-docs-check]",release)
+    @test job_if(release)=="!cancelled() && needs.release-docs-check.result == 'success' && "*tagref
+    @test occursin("environment: release-documentation",release)
     @test occursin("group: gh-pages-writes",release) && occursin("cancel-in-progress: false",release)
-    @test occursin("actions: read",release)
-    @test occursin("full-validation.yml/runs?head_sha=\$GITHUB_SHA&event=workflow_dispatch&status=success",release)
-    @test occursin("scripts/test_release_docs_check.py",release)
-    @test occursin("scripts/release_docs_check.py --tag \"\$GITHUB_REF_NAME\" --commit \"\$GITHUB_SHA\"",release)
-    @test occursin("name: documentation-linux-current-julia",release)
-    @test !occursin("if: ",release[something(pos("id: release",release),1):end])
+    @test occursin("scripts/release_docs_check.py --publication --tag \"\$GITHUB_REF_NAME\"",release)
     @test count("docs/deploy.jl",release)==1
     @test !isnothing(pos("id: release",release)) && !isnothing(pos("docs/deploy.jl",release)) &&
           pos("id: release",release) < pos("download-artifact",release) < pos("docs/deploy.jl",release)
+    # No step condition, error suppression or foreign artifact source can bypass the checks.
+    @test !occursin("if: ",release[something(pos("id: release",release),1):end])
+    @test !occursin("if: ",check[something(pos("steps:",check),1):end])
+    for block in (check,release)
+        @test !occursin("||",block) && !occursin("continue-on-error",block)
+        @test !occursin("run-id:",block) && !occursin("github-token:",block) && !occursin("repository:",block)
+    end
+    @test count("set -euo pipefail",check)==2 && count("set -euo pipefail",release)==1
+    @test occursin("name: documentation-linux-current-julia",release)
     @test occursin("scripts/test_release_docs_check.py",changes)
     # Only the two deployment jobs run docs/deploy.jl.
     @test count("docs/deploy.jl",workflow)==2

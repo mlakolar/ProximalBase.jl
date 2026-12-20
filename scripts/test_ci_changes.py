@@ -381,6 +381,16 @@ class BaseTests(RepoTestCase):
                 with self.assertRaises(c.ClassificationError):
                     self.silent("push", {"PUSH_BEFORE_SHA": value})
 
+    def test_tag_push_has_no_base(self):
+        self.write("README.md")
+        self.commit("next")
+        for before in ("0" * 40, self.base, ""):
+            with self.subTest(before=before):
+                env = {"PUSH_BEFORE_SHA": before, "GITHUB_REF": "refs/tags/v0.6.0"}
+                self.assertIsNone(self.silent("push", env))
+        branch = {"PUSH_BEFORE_SHA": self.base, "GITHUB_REF": "refs/heads/release/0.6"}
+        self.assertEqual(self.silent("push", branch), self.base)
+
     def test_push_with_missing_before(self):
         self.assertIsNone(self.silent("push", {}))
         self.assertIsNone(self.silent("push", {"PUSH_BEFORE_SHA": ""}))

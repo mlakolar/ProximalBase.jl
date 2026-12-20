@@ -18,11 +18,13 @@ nonzero, and the job publishes nothing, unless all of the following hold:
    both succeeded (scripts/full_validation_verdict.py then has required all
    planned cells and a successful CI.yml run on the commit).
 
-With `--publication`, the job that holds the gh-pages lock rechecks 1, 2 and 4
-immediately before publishing, and also requires that an existing `vX.Y.Z`
-folder on the remote `gh-pages` was last built from this commit (Documenter's
-commit subject `build based on <abbreviated SHA>`), so a published version is
-never replaced by another commit. A retry for the same commit is allowed.
+With `--publication`, the job that holds the gh-pages lock rechecks 1, 2, 4
+and 5 immediately before publishing, and also requires that an existing
+`vX.Y.Z` folder on the remote `gh-pages` was last built from this commit:
+Documenter's commit subject `build based on <abbreviated SHA>` must resolve,
+unambiguously in the full checkout, to exactly this commit. A published version
+is thus never replaced by another commit; a retry for the same commit is
+allowed.
 
 The runs file is a JSON list of objects with `id`, `head_sha`, `head_branch`,
 `event`, `conclusion`, `path`, `html_url` and `jobs` (a list of objects with
@@ -95,10 +97,15 @@ def run_rejection(run, commit: str, branch: str) -> list[str]:
     verdict = verdicts[0]
     if verdict.get("conclusion") != "success":
         reasons.append(f"{VERDICT_JOB!r} concluded {verdict.get('conclusion')!r}")
+    raw_steps = verdict.get("steps")
+    if not isinstance(raw_steps, list) or not all(
+        isinstance(step, dict) and isinstance(step.get("name"), str) for step in raw_steps
+    ):
+        reasons.append(f"{VERDICT_JOB!r} steps are not a list of named objects")
+        return reasons
     steps = {}
-    for step in verdict.get("steps") or []:
-        if isinstance(step, dict):
-            steps.setdefault(step.get("name"), []).append(step.get("conclusion"))
+    for step in raw_steps:
+        steps.setdefault(step["name"], []).append(step.get("conclusion"))
     for name in (RELEASE_STEP, CELLS_STEP):
         if steps.get(name) != ["success"]:
             reasons.append(f"verdict step {name!r} concluded {steps.get(name)!r}, not ['success'] (release mode)")
@@ -175,12 +182,19 @@ def check_publication(tag: str, commit: str, repo: Path, remote: str) -> list[st
     tagged = remote_tag_commit(repo, remote, tag)
     if tagged != commit:
         raise CheckError(f"tag {tag} on {remote} resolves to {tagged}, not {commit}")
+    tip = is_on_branch(repo, remote, release_branch(tag), commit)
     built = published_folder_commit(repo, remote, tag)
-    if built is not None and not commit.startswith(built):
-        raise CheckError(f"gh-pages already has {tag} built from {built}, not {commit}")
+    if built is not None:
+        result = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{built}^{{commit}}"],
+                                cwd=repo, capture_output=True, text=True)
+        resolved = result.stdout.strip() if result.returncode == 0 else None
+        if resolved != commit:
+            raise CheckError(f"gh-pages already has {tag} built from {built} "
+                             f"(resolves to {resolved or 'no unique commit'}), not {commit}")
     state = "absent" if built is None else f"built from this commit ({built})"
     return [
         f"- tag `{tag}` still resolves to `{commit}` on `{remote}`",
+        f"- `{commit}` is still on `{release_branch(tag)}` (tip `{tip}`)",
         f"- existing `gh-pages` folder `{tag}`: {state}",
     ]
 

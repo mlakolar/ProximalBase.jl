@@ -69,8 +69,8 @@ succeed, a check job without write permissions runs
 has version `X.Y.Z`, the commit is on `release/X.Y` and a successful
 release-mode Full validation run exists for that exact commit. Only then does a
 publication job in the `release-documentation` environment take the
-`gh-pages-writes` lock, recheck the tag, refuse to replace a `/vX.Y.Z/` built
-from another commit, and publish the validated HTML artifact to `/vX.Y.Z/`,
+`gh-pages-writes` lock and, directly before publication, recheck the tag and
+the release branch and refuse to replace a `/vX.Y.Z/` built from another commit, and publish the validated HTML artifact to `/vX.Y.Z/`,
 moving `/stable/`. `/dev/`, previews and older versions are kept. After `gate` and `docs`
 succeed, a separate job for
 same-repository non-draft PRs becomes eligible to publish their validated HTML

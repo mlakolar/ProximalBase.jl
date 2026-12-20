@@ -100,12 +100,21 @@ The GPU extension `ProximalBaseGPUArraysCoreExt` and the extension
 
 - The four-argument form `kkt_violation(g, v, x, k)` now reads the point. At a
   zero coordinate or group it is the signed screen as before; at a nonzero one
-  it is a nonnegative stationarity mismatch, where v0.5.4 returned the screen
-  of the coordinate assumed zero. This affects `NormL1`, `NormL1Nonneg`,
-  `ElasticNet`, `ZeroFunction`, `LinearFunction`, `SqrNormL2`, `GroupNormL2`,
-  `GroupNormLinf`, `SparseGroupNormL2` and their `Scaled` forms. For the old
-  value, call the three-argument screen `kkt_violation(g, v, i)`. Result types
-  follow `float(promote_type(eltype(v), eltype(x)))`. See
+  it is a nonnegative stationarity mismatch. Result types follow
+  `float(promote_type(eltype(v), eltype(x)))`.
+  - Coordinate methods (`NormL1`, `NormL1Nonneg`, `ElasticNet`,
+    `ZeroFunction`, `LinearFunction`, `SqrNormL2` and their `Scaled` forms):
+    v0.5.4 returned the screen of the coordinate assumed zero. For that old
+    value, call the three-argument screen `kkt_violation(g, v, i)`.
+  - Group methods (`GroupNormL2`, `GroupNormLinf`, `SparseGroupNormL2`):
+    v0.5.4 already read the point, but at a nonzero group returned `abs(v[i])`
+    (`abs(v[i]) - λ1` for `SparseGroupNormL2`); 0.6 returns the block
+    subgradient distance. For example,
+    `kkt_violation(GroupNormL2(1.0, [1:2]), [2.0, 4.0], [1.0, 0.0], 1)` was
+    `2.0` and is about `5.259`. There is no three-argument replacement for
+    groups; a caller that needs the old score computes it directly.
+
+  See
   [The four-argument `kkt_violation` reads the point](https://mlakolar.github.io/ProximalBase.jl/v0.6.0/migration/#The-four-argument-kkt_violation-reads-the-point-(0.6,-breaking)).
 - `kkt_violation` is no longer defined for `SCAD`, `MCP` or `IndBox` (including
   `IndBallLinf`), and `IndNonnegative` keeps only the three-argument screen.
@@ -142,8 +151,10 @@ factors throw `ArgumentError`. See
   See [Sparse group lasso](https://mlakolar.github.io/ProximalBase.jl/v0.6.0/migration/#Sparse-group-lasso).
 - `restrict` is no longer defined for `GroupNormL2` and `GroupNormLinf`.
 - `IndBallL0` on a dense `Symmetric` matrix or a `SymmetricSparseIterate`
-  counts an off-diagonal pair as two entries. For an edge limit `k_edges`, use
-  `s = 2*k_edges`. See [Restored functions](https://mlakolar.github.io/ProximalBase.jl/v0.6.0/migration/#Restored-functions).
+  counts an off-diagonal pair as two entries and, by default, counts nonzero
+  diagonal entries. For a limit of `k_edges` off-diagonal pairs with an
+  unrestricted diagonal, use `IndBallL0(2*k_edges; diagonal = false)`.
+  See [Restored functions](https://mlakolar.github.io/ProximalBase.jl/v0.6.0/migration/#Restored-functions).
 
 #### Argument checks, traits and proximal domains
 
@@ -155,8 +166,8 @@ factors throw `ArgumentError`. See
   throws `ArgumentError` before writing for `NormL0`, `NormL1Nonneg`,
   `ElasticNet`, `MCP`, `SCAD`, `NormL2`, `NormLinf`, `GroupNormL2`,
   `GroupNormLinf`, `SparseGroupNormL2` and every built-in indicator; v0.5.4
-  applied the arithmetic. `NormL1` and the smooth functions do not check the
-  step.
+  applied the arithmetic. `NormL1` does not check the step, and
+  `QuadraticFunction` has the separate domain check below.
 - `isconvex` of `QuadraticFunction` (and of `Scaled` of it) and of
   `KronQuadratic` is `false`, since positive semidefiniteness is not checked.
 - The proximal operator of `QuadraticFunction` throws `DomainError` before

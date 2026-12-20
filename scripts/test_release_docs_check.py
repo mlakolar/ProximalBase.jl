@@ -102,13 +102,22 @@ class FullValidationTests(unittest.TestCase):
         good = run_record(self.commit)
         bad_jobs = run_record(self.commit, id=2)
         bad_jobs["jobs"] = [None]
-        bad_steps = copy.deepcopy(good)
-        bad_steps["jobs"][1]["steps"].insert(0, None)
-        for runs in ([None, good], ["x", good], [bad_jobs, good], [run_record(self.commit, jobs="x"), good], [bad_steps]):
+        malformed_steps = []
+        for steps in (1, None, [None], [{"name": [], "conclusion": "success"}], [{"conclusion": "success"}]):
+            bad = copy.deepcopy(good)
+            bad["id"] = 3
+            bad["jobs"][1]["steps"] = steps
+            malformed_steps.append(bad)
+        candidates = [[None, good], ["x", good], [bad_jobs, good], [run_record(self.commit, jobs="x"), good]]
+        candidates += [[bad, good] for bad in malformed_steps]
+        for runs in candidates:
             with self.subTest(runs=str(runs)[:40]):
                 r.check_full_validation(runs, self.commit, "release/0.6")
         with self.assertRaisesRegex(r.CheckError, "not an object"):
             r.check_full_validation([None, bad_jobs], self.commit, "release/0.6")
+        for bad in malformed_steps:
+            with self.assertRaisesRegex(r.CheckError, "not a list of named objects"):
+                r.check_full_validation([bad], self.commit, "release/0.6")
 
     def test_empty_and_malformed(self):
         with self.assertRaisesRegex(r.CheckError, "no runs listed"):
@@ -226,12 +235,13 @@ class RepositoryTests(unittest.TestCase):
     def test_publication_recheck(self):
         self.push_tag(self.release)
         self.publish_pages("unused", folder=None)
-        self.assertIn("absent", self.publication(self.release)[1])
+        self.assertIn("absent", self.publication(self.release)[2])
         self.publish_pages(f"build based on {self.release[:9]}")
-        self.assertIn("built from this commit", self.publication(self.release)[1])
-        self.publish_pages(f"build based on {self.later[:9]}")
-        with self.assertRaisesRegex(r.CheckError, "already has v0.6.0 built from"):
-            self.publication(self.release)
+        self.assertIn("built from this commit", self.publication(self.release)[2])
+        for other in (self.later[:9], "0000000", self.release[:7] + "0"):
+            self.publish_pages(f"build based on {other}")
+            with self.subTest(other=other), self.assertRaisesRegex(r.CheckError, "already has v0.6.0 built from"):
+                self.publication(self.release)
         self.publish_pages("manual edit")
         with self.assertRaisesRegex(r.CheckError, "not a documentation build"):
             self.publication(self.release)
@@ -245,6 +255,16 @@ class RepositoryTests(unittest.TestCase):
             r.check_publication("v0.6.0", self.release, self.work, "origin")
         with self.assertRaisesRegex(r.CheckError, "not a release tag"):
             r.check_publication("v0.6.0-rc1", self.release, self.work, "origin")
+
+    def test_publication_recheck_sees_a_rewritten_branch(self):
+        self.push_tag(self.release)
+        self.publish_pages("unused", folder=None)
+        sh("git", "push", "-q", "-f", "origin", f"{self.dev}:refs/heads/release/0.6", cwd=self.work)
+        with self.assertRaisesRegex(r.CheckError, "is not on origin/release/0.6"):
+            self.publication(self.release)
+        sh("git", "push", "-q", "origin", ":refs/heads/release/0.6", cwd=self.work)
+        with self.assertRaisesRegex(r.CheckError, "git fetch"):
+            self.publication(self.release)
 
     def test_main_requires_one_mode(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):

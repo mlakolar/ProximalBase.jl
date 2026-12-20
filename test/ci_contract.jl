@@ -141,11 +141,16 @@ end
     @test occursin("group: gh-pages-writes",release) && occursin("cancel-in-progress: false",release)
     @test occursin("scripts/release_docs_check.py --publication --tag \"\$GITHUB_REF_NAME\"",release)
     @test count("docs/deploy.jl",release)==1
+    # The recheck is the step directly before publication.
     @test !isnothing(pos("id: release",release)) && !isnothing(pos("docs/deploy.jl",release)) &&
-          pos("id: release",release) < pos("download-artifact",release) < pos("docs/deploy.jl",release)
+          pos("download-artifact",release) < pos("id: release",release) < pos("docs/deploy.jl",release)
+    release_steps=split(release[something(pos("    steps:\n",release),1):end],r"^      - "m)
+    @test occursin("id: release",release_steps[end-1]) && occursin("docs/deploy.jl",release_steps[end])
     # No step condition, error suppression or foreign artifact source can bypass the checks.
-    @test !occursin("if: ",release[something(pos("id: release",release),1):end])
-    @test !occursin("if: ",check[something(pos("steps:",check),1):end])
+    for block in (check,release)
+        steps=block[something(pos("    steps:\n",block),length(block)):end]
+        @test length(steps) > 100 && !occursin(r"^\s*(?:- )?if:"m,steps)
+    end
     for block in (check,release)
         @test !occursin("||",block) && !occursin("continue-on-error",block)
         @test !occursin("run-id:",block) && !occursin("github-token:",block) && !occursin("repository:",block)

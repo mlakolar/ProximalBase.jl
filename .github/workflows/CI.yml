@@ -397,15 +397,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # This job holds the gh-pages-writes lock. The recheck fails the job before
-      # any publication step if the tag moved or gh-pages already has this
-      # version from another commit.
-      - name: Recheck the tag and the published version folder
-        id: release
-        run: |
-          set -euo pipefail
-          python3 -B scripts/release_docs_check.py --publication --tag "$GITHUB_REF_NAME" \
-            --commit "$GITHUB_SHA" --summary "$GITHUB_STEP_SUMMARY"
       - uses: julia-actions/setup-julia@v3
         with:
           version: '1.13'
@@ -418,6 +409,15 @@ jobs:
         with:
           name: documentation-linux-current-julia
           path: docs/build
+      # This job holds the gh-pages-writes lock. Directly before publication, the
+      # recheck fails the job if the tag moved, the commit left release/X.Y, or
+      # gh-pages already has this version from another commit.
+      - name: Recheck the tag, the release branch and the published version folder
+        id: release
+        run: |
+          set -euo pipefail
+          python3 -B scripts/release_docs_check.py --publication --tag "$GITHUB_REF_NAME" \
+            --commit "$GITHUB_SHA" --summary "$GITHUB_STEP_SUMMARY"
       - name: Publish versioned and stable documentation
         run: julia --project=docs docs/deploy.jl
         env:

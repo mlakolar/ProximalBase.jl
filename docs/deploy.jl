@@ -26,7 +26,10 @@ Documenter.authentication_method(::LocalDryRun) = Documenter.HTTPS
 Documenter.authenticated_repo_url(c::LocalDryRun) = c.url
 Documenter.post_status(::LocalDryRun; kwargs...) = nothing
 
-const DRY_RUN_REPO = get(ENV, "PB_DOCS_DRY_RUN_REPO", "")
+# Documenter runs Git in a temporary directory, so the target is made absolute.
+const DRY_RUN_REPO = let path = get(ENV, "PB_DOCS_DRY_RUN_REPO", "")
+    isempty(path) ? path : abspath(path)
+end
 if !isempty(DRY_RUN_REPO)
     get(ENV, "GITHUB_ACTIONS", "") == "true" && error("PB_DOCS_DRY_RUN_REPO is refused in GitHub Actions")
     isdir(DRY_RUN_REPO) || error("PB_DOCS_DRY_RUN_REPO must be an existing local directory: $DRY_RUN_REPO")

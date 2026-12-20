@@ -1,0 +1,38 @@
+name: TagBot
+# After a registration merges in General, JuliaTagBot comments on this repository's
+# TagBot trigger issue; this workflow then creates the vX.Y.Z tag at the registered
+# commit and the GitHub release, with the release notes of the registration. It skips
+# versions whose tag already exists. The tag is pushed with the deploy key, so the push
+# runs CI (a GITHUB_TOKEN push would not); on a release-branch commit, CI then checks
+# and publishes the versioned documentation in the release-documentation environment.
+on:
+  issue_comment:
+    types:
+      - created
+  workflow_dispatch:
+    inputs:
+      lookback:
+        default: "3"
+permissions:
+  actions: read
+  checks: read
+  contents: write
+  deployments: read
+  issues: write # lets TagBot open an issue when it fails
+  discussions: read
+  packages: read
+  pages: read
+  pull-requests: read
+  repository-projects: read
+  security-events: read
+  statuses: read
+jobs:
+  TagBot:
+    if: github.event_name == 'workflow_dispatch' || github.actor == 'JuliaTagBot'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: JuliaRegistries/TagBot@v1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          # The deploy key: a tag pushed with it triggers the tag-push CI run.
+          ssh: ${{ secrets.DOCUMENTER_KEY }}

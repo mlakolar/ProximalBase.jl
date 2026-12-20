@@ -6,7 +6,8 @@ This manual describes the minimal core after merged PR #850, based on
 `2b373c54`. The full post-#848 implementation and its documentation are
 preserved at [`eff21b6d7d33c622313122f46c6ee71693c101ee`](https://github.com/mlakolar/ProximalBase.jl/tree/eff21b6d7d33c622313122f46c6ee71693c101ee)
 and `legacy/full`. Those archives are historical references, not a second live
-API. This development reduction is not a release announcement.
+API. ProximalBase 0.6.0 is the first registered release with this scope; see
+the release notes in `NEWS.md` for the changes since 0.5.4.
 
 ## Retained and removed scope
 

@@ -247,8 +247,8 @@ references, layout ownership and cache preservation, conversions and preflight e
 including activation, active zeros, aliases, conversion/partial failures, custom
 callbacks, offset axes and live block views after whole-iterate replacement.
 `cache_and_blocks` protects cache reset after referenced data mutations and
-block-coordinate KKT semantics. `ci_contract` protects required Linux gates and
-inventory rejection. The local helper contains only allocation measurement and
+block-coordinate KKT semantics. `ci_contract` protects required Linux gates, the conditions of the
+documentation publication jobs and inventory rejection. The local helper contains only allocation measurement and
 frozen storage bookkeeping checks, with no packaged Testing extension.
 
 `mcp` checks the minimax concave penalty and its global proximal operator

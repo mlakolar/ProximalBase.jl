@@ -87,7 +87,7 @@ Job-specific Julia caches are reused on subsequent runs. Reproduce one
 shard with `julia scripts/test.jl --shard=1/6` (or `2/6` to `6/6`).
 Scheduled and manual cross-platform runs, focused native runs and release
 validation use `.github/workflows/full-validation.yml` (see `test/TESTING.md`);
-they are not required checks. Scheduled full validation runs on the default branch (`master`); dispatch release mode explicitly on `release/0.6` at the exact candidate SHA. Only master pushes publish development documentation; release-branch pushes validate documentation without deploying it. GPU automation remains deferred. No release or
+they are not required checks. Scheduled full validation runs on the default branch (`master`); dispatch release mode explicitly on `release/0.6` at the exact candidate SHA. Only master pushes publish development documentation (`/dev/`); release-branch pushes validate documentation without deploying it. A pushed release tag `vX.Y.Z` runs every lane on the tagged commit, and then publishes `/vX.Y.Z/` and moves `/stable/` only if `scripts/release_docs_check.py` passes: the tag resolves to that commit, `Project.toml` has version `X.Y.Z`, the commit is on `release/X.Y`, and a successful release-mode Full validation run exists for that exact commit. Push the tag only after the maintainer approves publication. GPU automation remains deferred. No release or
 ProximalSolvers pin/source change is implied.
 
 ## Julia performance and correctness

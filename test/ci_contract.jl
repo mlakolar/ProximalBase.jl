@@ -51,7 +51,7 @@ end
 end
 @testset "documentation-only classification fails closed" begin
     @test occursin("name: Change classification / Linux",workflow)
-    for job in ("changes","test","benchmark","docs","required","gate","deploy-docs")
+    for job in ("changes","test","benchmark","docs","required","gate","deploy-docs","deploy-release-docs")
         @test !isempty(job_block(job))
     end
     required=job_block("required")
@@ -119,6 +119,25 @@ end
           pos("id: tip",deploy) < pos("docs/deploy.jl",deploy)
     @test count("docs_only == 'false'",workflow)==2
     @test !occursin("docs_only == 'true'",workflow)
+    # A release tag publishes the validated HTML only after the release check passes.
+    @test occursin("    tags: ['v*']\n",workflow)
+    release=job_block("deploy-release-docs")
+    @test occursin("name: Publish release documentation",release)
+    @test occursin("needs: [gate, docs]",release)
+    @test job_if(release)==status*"github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
+    @test occursin("group: gh-pages-writes",release) && occursin("cancel-in-progress: false",release)
+    @test occursin("actions: read",release)
+    @test occursin("full-validation.yml/runs?head_sha=\$GITHUB_SHA&event=workflow_dispatch&status=success",release)
+    @test occursin("scripts/test_release_docs_check.py",release)
+    @test occursin("scripts/release_docs_check.py --tag \"\$GITHUB_REF_NAME\" --commit \"\$GITHUB_SHA\"",release)
+    @test occursin("name: documentation-linux-current-julia",release)
+    @test !occursin("if: ",release[something(pos("id: release",release),1):end])
+    @test count("docs/deploy.jl",release)==1
+    @test !isnothing(pos("id: release",release)) && !isnothing(pos("docs/deploy.jl",release)) &&
+          pos("id: release",release) < pos("download-artifact",release) < pos("docs/deploy.jl",release)
+    @test occursin("scripts/test_release_docs_check.py",changes)
+    # Only the two deployment jobs run docs/deploy.jl.
+    @test count("docs/deploy.jl",workflow)==2
 end
 @testset "shards cover the complete supported inventory exactly once" begin
     inv=TT.inventory()

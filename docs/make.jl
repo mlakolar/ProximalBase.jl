@@ -62,7 +62,7 @@ makedocs(;
         canonical="https://mlakolar.github.io/ProximalBase.jl/stable/",
         mathengine=Documenter.KaTeX(),
         size_threshold=400_000,
-        edit_link="master",
+        edit_link="release/0.6",
     ),
     pages=[
         "Home" => "index.md",

@@ -113,7 +113,8 @@ class RepoTestCase(unittest.TestCase):
         patcher = mock.patch.dict(os.environ)
         patcher.start()
         self.addCleanup(patcher.stop)
-        for name in ("GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"):
+        # The runner's GITHUB_REF (a tag on a tag push) must not reach the simulated events.
+        for name in ("GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY", "GITHUB_REF"):
             os.environ.pop(name, None)
         for command in (
             ["git", "init", "-q", "-b", "main"],

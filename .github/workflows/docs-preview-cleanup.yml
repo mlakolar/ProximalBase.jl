@@ -1,7 +1,10 @@
 name: Remove closed PR documentation preview
 
 on:
-  pull_request_target:
+  # The ordinary pull_request event: GitHub restricts pull_request_target on public
+  # repositories by default. A same-repository pull request gets a write token; the
+  # job below runs only for those and never checks out the pull request's code.
+  pull_request:
     types: [closed]
   workflow_dispatch:
     inputs:
@@ -16,8 +19,8 @@ permissions:
 jobs:
   cleanup-preview:
     name: Remove preview from gh-pages
-    # pull_request_target uses the trusted default-branch workflow; never
-    # check out or execute code from the PR that is being closed.
+    # Only previews of same-repository pull requests exist. Never check out or
+    # execute code from the PR that is being closed: this job checks out gh-pages.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event.pull_request.head.repo.full_name == github.repository

@@ -13,8 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [plain, probe]
-        job: [1, 2, 3, 4]
+        variant: [probe]
+        job: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     defaults:
       run:
         shell: bash
@@ -31,27 +31,36 @@ jobs:
           set -euo pipefail
           julia -e 'using InteractiveUtils; versioninfo()'
           julia --startup-file=no --project=probe-env -e 'using Pkg; Pkg.develop(path="."); Pkg.add(["OffsetArrays","Random","Statistics","TOML","Test","LinearAlgebra","SparseArrays"]); Pkg.precompile()'
-      - name: Run the file in 25 fresh processes
+      - name: Run the file in 35 fresh processes
         env:
           VARIANT: ${{ matrix.variant }}
         run: |
-          set -uo pipefail
+          # GitHub runs bash with -e; a crashing Julia process must not end the loop.
+          set +e -u
+          mkdir -p probe-logs
           file=test/norml0offdiag.jl
           [ "$VARIANT" = probe ] && file=test/norml0offdiag_probe.jl
           crashes=0; fails=0
-          for i in $(seq 1 25); do
-            log="run-$i.log"
+          for i in $(seq 1 35); do
+            log="probe-logs/run-$i.log"
             julia --startup-file=no --check-bounds=yes --project=probe-env -e 'include(ARGS[1]); include(ARGS[2]); include(ARGS[3])' test/tiers.jl test/testutils.jl "$file" > "$log" 2>&1
             code=$?
             if grep -q "EXCEPTION_" "$log"; then
               crashes=$((crashes+1))
               echo "PROBE_RESULT run=$i exit=$code CRASH last_marker=$(grep '^PROBE' "$log" | tail -1)"
-              grep -A3 -B3 "EXCEPTION_" "$log"
+              grep -A3 -B3 "EXCEPTION_" "$log"; grep '^PROBE' "$log" | tail -5
             elif [ $code -ne 0 ]; then
+              grep -q '^PROBE' "$log" && echo "last markers: $(grep '^PROBE' "$log" | tail -3 | tr '\n' ' ')"
               fails=$((fails+1)); echo "PROBE_RESULT run=$i exit=$code FAIL"; tail -30 "$log"
             else
               echo "PROBE_RESULT run=$i exit=0 ok"
             fi
           done
-          echo "PROBE_SUMMARY variant=$VARIANT runs=25 crashes=$crashes other_failures=$fails"
-          echo "PROBE_SUMMARY variant=$VARIANT runs=25 crashes=$crashes other_failures=$fails" >> "$GITHUB_STEP_SUMMARY"
+          echo "PROBE_SUMMARY variant=$VARIANT runs=35 crashes=$crashes other_failures=$fails"
+          echo "PROBE_SUMMARY variant=$VARIANT runs=35 crashes=$crashes other_failures=$fails" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-logs-${{ matrix.variant }}-${{ matrix.job }}
+          path: probe-logs
+          retention-days: 7
